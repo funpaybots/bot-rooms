@@ -269,6 +269,104 @@ async def _hide_existing_couple_rooms(guild) -> int:
     return fixed
 
 
+# ── Звук в комнате ────────────────────────────────────────────────────────────
+
+async def _allow_speak(channel, guild, reason: str = "Комната для общения: разрешаю говорить") -> bool:
+    """Явно разрешает Speak для @everyone.
+
+    Категория «Свой уголок» может запрещать говорить (чтобы триггер молчал),
+    и новый канал наследует запрет. Гости тогда заходят «в муте», хотя это
+    не серверный мьют, а право канала. Владельцу бот выдаёт speak=True,
+    поэтому он говорит, а гости — нет.
+    """
+    try:
+        overwrite = channel.overwrites_for(guild.default_role)
+        if overwrite.speak is True:
+            return False
+        overwrite.speak = True
+        await channel.set_permissions(
+            guild.default_role, overwrite=overwrite, reason=reason[:400]
+        )
+        return True
+    except (discord.Forbidden, discord.HTTPException):
+        return False
+
+
+async def _fix_room_audio(vc, actor) -> dict:
+    """Чинит звук в комнате: право Speak, личные запреты и серверные мьюты."""
+    guild = vc.guild
+    result = {"permission": False, "personal": 0, "unmuted": 0, "denied": 0, "errors": 0}
+    reason = f"Звук в комнате: {actor}"[:400]
+    result["permission"] = await _allow_speak(vc, guild, reason)
+
+    me = getattr(guild, "me", None)
+    can_mute = bool(me and getattr(getattr(me, "guild_permissions", None), "mute_members", False))
+    my_top = getattr(me, "top_role", None) if me is not None else None
+
+    for member in list(getattr(vc, "members", []) or []):
+        if getattr(member, "bot", False):
+            continue
+
+        # Старый личный запрет говорить в этом канале
+        try:
+            overwrite = vc.overwrites_for(member)
+            if overwrite.speak is False:
+                overwrite.speak = None
+                await vc.set_permissions(
+                    member,
+                    overwrite=None if overwrite.is_empty() else overwrite,
+                    reason=reason,
+                )
+                result["personal"] += 1
+        except (discord.Forbidden, discord.HTTPException):
+            result["errors"] += 1
+
+        # Настоящий серверный мьют
+        voice = getattr(member, "voice", None)
+        if not (voice is not None and getattr(voice, "mute", False)):
+            continue
+        if not can_mute:
+            result["denied"] += 1
+            continue
+        top = getattr(member, "top_role", None)
+        if top is not None and my_top is not None and top >= my_top:
+            result["denied"] += 1
+            continue
+        try:
+            await member.edit(mute=False, reason=reason)
+            result["unmuted"] += 1
+        except (discord.Forbidden, discord.HTTPException):
+            result["errors"] += 1
+    return result
+
+
+def _voice_result_embed(result: dict) -> discord.Embed:
+    changed = result["permission"] or result["personal"] or result["unmuted"]
+    lines = []
+    if result["permission"]:
+        lines.append("✅ `@everyone` — право говорить включено.")
+    if result["personal"]:
+        lines.append(f"✅ Личных запретов снято: **{result['personal']}**.")
+    if result["unmuted"]:
+        lines.append(f"✅ Серверных мьютов снято: **{result['unmuted']}**.")
+    if result["denied"]:
+        lines.append(
+            f"⚠️ Не смог снять мьютов: **{result['denied']}** — нужно право "
+            "«Заглушать участников» и роль бота выше роли человека."
+        )
+    if result["errors"]:
+        lines.append(f"⚠️ Ошибок: **{result['errors']}**.")
+    if not lines:
+        lines.append("Всё уже было в порядке: право говорить есть, серверных мьютов нет.")
+    if changed or result["denied"]:
+        lines.append("\nЕсли у кого-то всё ещё красный микрофон — пусть перезайдёт в канал.")
+    return discord.Embed(
+        title="🔊 Звук в комнате",
+        description="\n".join(lines),
+        color=discord.Color.from_str("#a9c9ff"),
+    )
+
+
 async def _ensure_marriage_role(guild, role_id=None):
     """Роль «💍 В браке»: берём настроенную, ищем по имени или создаём."""
     role = guild.get_role(int(role_id)) if role_id else None
@@ -562,6 +660,7 @@ class RoomPanel(discord.ui.View):
         self.children[4].custom_id = f"room_private_{cid}"
         self.children[5].custom_id = f"room_activity_{cid}"
         self.children[6].custom_id = f"room_access_{cid}"
+        self.children[7].custom_id = f"room_voice_{cid}"
 
     @staticmethod
     def _voice_ch(interaction: discord.Interaction, cid: str):
@@ -678,6 +777,25 @@ class RoomPanel(discord.ui.View):
             view=view,
             ephemeral=True,
         )
+
+    # 8. Звук: снять запрет Speak и серверные мьюты
+    @discord.ui.button(label="🔊 Звук", style=discord.ButtonStyle.secondary, custom_id="room_voice_0", row=3)
+    async def voice_fix(self, interaction: discord.Interaction, button: discord.ui.Button):
+        cid = button.custom_id.split("_", 2)[2]
+        vc = self._voice_ch(interaction, cid)
+        if not vc or not self._check_owner(interaction, vc):
+            await interaction.response.send_message("Нет прав.", ephemeral=True); return
+        # Кнопка делает несколько запросов к Discord — отвечаем сразу.
+        await interaction.response.defer(ephemeral=True)
+        try:
+            result = await _fix_room_audio(vc, interaction.user)
+        except Exception:
+            log.exception("Не смог починить звук в канале %s", vc.id)
+            await interaction.followup.send(
+                "Не смог починить звук — глянь лог бота.", ephemeral=True
+            )
+            return
+        await interaction.followup.send(embed=_voice_result_embed(result), ephemeral=True)
 
 
 # ── Модалки ───────────────────────────────────────────────────────────────────
@@ -1051,6 +1169,10 @@ class Rooms(commands.Cog):
                     pass
                 vc = guild.get_channel(int(ch_id)) if guild else None
                 if vc is not None:
+                    # Старые уголки: категория могла запрещать Speak, гости молчали.
+                    # Чиним один раз; если уже True — запроса к Discord не будет.
+                    if guild is not None:
+                        await _allow_speak(vc, guild, "Ремонт звука в старых уголках")
                     continue
                 # Голосовой комнаты уже нет — убираем запись и парный чат
                 text_id = info.get("text_channel_id")
@@ -1133,6 +1255,8 @@ class Rooms(commands.Cog):
                     speak=True,
                     manage_channels=True,
                 )
+                # Категория может запрещать Speak — в комнате гости должны говорить.
+                await _allow_speak(vc, guild, f"Уголок {member}: гости должны говорить")
             except discord.HTTPException:
                 return
 
@@ -1157,7 +1281,8 @@ class Rooms(commands.Cog):
                 description=(
                     f"Твой канал: {vc.mention}\n"
                     "Используй кнопки ниже для управления.\n"
-                    "«👥 Доступ» — пустить друзей или дать только видеть."
+                    "«👥 Доступ» — пустить друзей или дать только видеть.\n"
+                    "Если гости молчат — кнопка «🔊 Звук»."
                 ),
                 color=discord.Color.from_str("#a9c9ff"),
                 timestamp=datetime.datetime.now(),
@@ -1329,6 +1454,7 @@ class Rooms(commands.Cog):
                 await vc.set_permissions(partner, view_channel=True, connect=True, speak=True)
             # Стаффу тут делать нечего: права категории иначе пускают их внутрь
             await _hide_from_staff(vc, guild, voice=True)
+            await _allow_speak(vc, guild, f"Парная комната {member}: разрешаю говорить")
         except discord.HTTPException:
             return
 
@@ -1416,6 +1542,7 @@ class Rooms(commands.Cog):
                 + (f"Личный чат: {text_ch.mention}\n" if text_ch else "")
                 + f"Комната скрыта от всех, кроме вас двоих.\n"
                 f"«👥 Доступ» — пустить друзей или дать только видеть.\n"
+                f"Если гости молчат — «🔊 Звук».\n"
                 f"Вы вместе {days} дн. 💕"
             )
         else:
@@ -1424,6 +1551,7 @@ class Rooms(commands.Cog):
                 + (f"Личный чат: {text_ch.mention}\n" if text_ch else "")
                 + f"Она скрыта от остальных. Позовите вторую половинку через настройки канала,\n"
                 f"«👥 Доступ» — пустить друзей или дать только видеть.\n"
+                f"Если гости молчат — «🔊 Звук».\n"
                 f"а чтобы она появилась сама — женитесь: `/marry @ник` 💍"
             )
         embed = discord.Embed(
@@ -1508,7 +1636,8 @@ class Rooms(commands.Cog):
             desc = (
                 f"Твой канал: {vc.mention}\n"
                 "Используй кнопки ниже для управления.\n"
-                "«👥 Доступ» — друзья и право «только видеть»."
+                "«👥 Доступ» — друзья и право «только видеть».\n"
+                "Если гости молчат — кнопка «🔊 Звук»."
             )
             color = discord.Color.from_str("#a9c9ff")
         embed = discord.Embed(title=title, description=desc, color=color)

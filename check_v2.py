@@ -8,6 +8,8 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
+import discord
+
 TMP = tempfile.mkdtemp(prefix="rooms_v2_")
 sys.path.insert(0, r"C:\Users\tomoe\Downloads\bot-rooms")
 
@@ -164,9 +166,11 @@ check("admin allowed", rc.RoomPanel._check_owner(admin_itx, vc) is True)
 # ── Панель: новая кнопка ─────────────────────────────────────────────────────
 
 panel = rc.RoomPanel(700)
-check("panel has access button", len(panel.children) == 7, str(len(panel.children)))
+check("panel has 8 buttons", len(panel.children) == 8, str(len(panel.children)))
 check("access custom id", panel.children[6].custom_id == "room_access_700")
 check("access button label", "Доступ" in panel.children[6].label)
+check("voice custom id", panel.children[7].custom_id == "room_voice_700")
+check("voice button label", "Звук" in panel.children[7].label)
 
 # ── Вьюха доступа: пустая и заполненная ──────────────────────────────────────
 
@@ -316,6 +320,93 @@ check("listener creates no room at limit", listener_guild.created == [])
 check("listener moves to own room", listener_member.moved and listener_member.moved[0][0] is existing_room)
 check("listener warns owner", bool(listener_member.sent))
 
+# ── Звук: право Speak и серверные мьюты ─────────────────────────────────────
+
+class Rank:
+    def __init__(self, n):
+        self.n = n
+
+    def __ge__(self, other):
+        return self.n >= other.n
+
+
+class AudioMember:
+    def __init__(self, uid, mute=False, rank=1, bot=False):
+        self.id = uid
+        self.bot = bot
+        self.voice = SimpleNamespace(mute=mute)
+        self.top_role = Rank(rank)
+        self.edits = []
+
+    async def edit(self, **kw):
+        self.edits.append(kw)
+
+
+class AudioGuild:
+    def __init__(self):
+        self.id = 604
+        self.default_role = SimpleNamespace(id=0)
+        self.me = SimpleNamespace(
+            guild_permissions=SimpleNamespace(mute_members=True),
+            top_role=Rank(5),
+        )
+
+
+class AudioVC:
+    def __init__(self, guild):
+        self.guild = guild
+        self.id = 900
+        self.members = []
+        self.overwrites = {0: discord.PermissionOverwrite(speak=False)}
+        self.perms = []
+
+    def overwrites_for(self, target):
+        return self.overwrites.get(
+            getattr(target, "id", target), discord.PermissionOverwrite()
+        )
+
+    async def set_permissions(self, target, overwrite=None, reason=None):
+        self.perms.append((target, overwrite, reason))
+        self.overwrites[getattr(target, "id", target)] = overwrite
+
+
+ag = AudioGuild()
+av = AudioVC(ag)
+check("allow speak sets true", asyncio.run(rc._allow_speak(av, ag)) is True)
+check("allow speak overwrite", av.overwrites[0].speak is True)
+check("allow speak idempotent", asyncio.run(rc._allow_speak(av, ag)) is False)
+
+ag2 = AudioGuild()
+av2 = AudioVC(ag2)
+muted = AudioMember(3, mute=True, rank=3)
+quiet = AudioMember(4, mute=False, rank=2)
+high = AudioMember(5, mute=True, rank=9)
+bot_m = AudioMember(6, mute=True, rank=1, bot=True)
+av2.members = [muted, quiet, high, bot_m]
+av2.overwrites[3] = discord.PermissionOverwrite(speak=False, connect=True)
+result = asyncio.run(rc._fix_room_audio(av2, "owner"))
+check("audio fixes speak", result["permission"] is True)
+check("audio clears personal", result["personal"] == 1, str(result["personal"]))
+check("audio unmutes", result["unmuted"] == 1, str(result["unmuted"]))
+check("audio denies high role", result["denied"] == 1, str(result["denied"]))
+check("audio no errors", result["errors"] == 0, str(result["errors"]))
+check("audio member unmuted", muted.edits and muted.edits[0].get("mute") is False, str(muted.edits))
+check("audio high role untouched", high.edits == [])
+check("audio bot untouched", bot_m.edits == [])
+personal_ow = av2.overwrites[3]
+check("audio keeps other perms", personal_ow.speak is None and personal_ow.connect is True)
+embed_text = rc._voice_result_embed(result).description
+check("audio embed unmuted", "Серверных мьютов снято: **1**" in embed_text, embed_text[:80])
+check("audio embed denied", "Не смог" in embed_text)
+
+clean_guild = AudioGuild()
+clean_vc = AudioVC(clean_guild)
+clean_vc.overwrites[0] = discord.PermissionOverwrite(speak=True)
+clean_vc.members = [AudioMember(7, mute=False)]
+clean_result = asyncio.run(rc._fix_room_audio(clean_vc, "owner"))
+check("audio clean room", not any(clean_result.values()), str(clean_result))
+check("audio clean text", "Всё уже было в порядке" in rc._voice_result_embed(clean_result).description)
+
 # ── Кик: без мьюта ──────────────────────────────────────────────────────────
 
 src = open("cogs/rooms.py", encoding="utf-8").read()
@@ -332,6 +423,14 @@ check("setup stores room_limit", 'cfg["room_limit_per_user"] = int(room_limit)' 
 check("listener enforces limit", "_room_limit_refused(member, guild, cfg, limit, existing)" in src)
 check("limit ignores couple nest", 'info.get("kind") != "couple"' in src)
 check("access button wired", 'self.children[6].custom_id = f"room_access_{cid}"' in src)
+check("voice button wired", 'self.children[7].custom_id = f"room_voice_{cid}"' in src)
+check("voice button uses helper", "_fix_room_audio(vc, interaction.user)" in src)
+check("old rooms repaired on start", "Ремонт звука в старых уголках" in src)
+check(
+    "creation allows speak",
+    src.count("_allow_speak(vc, guild") >= 2,
+    str(src.count("_allow_speak(vc, guild")),
+)
 
 
 async def load_cog():
