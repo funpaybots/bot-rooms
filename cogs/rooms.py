@@ -72,6 +72,57 @@ def _owner_of(guild_id: int, channel_id: int) -> int | None:
     return info.get("owner_id") if info else None
 
 
+# ── Лимиты и доступы (V2) ────────────────────────────────────────────────────
+
+def _room_limit(guild_id: int) -> int:
+    """Сколько уголков может держать один человек. 1 по умолчанию."""
+    try:
+        return max(1, int(_cfg(guild_id).get("room_limit_per_user") or DEFAULT_ROOM_LIMIT))
+    except (TypeError, ValueError):
+        return DEFAULT_ROOM_LIMIT
+
+
+def _owned_rooms(guild_id: int, user_id: int) -> list[tuple[str, dict]]:
+    """Комнаты, где человек именно владелец (не партнёр)."""
+    return [
+        (ch_id, info)
+        for ch_id, info in _rooms(guild_id).items()
+        if str(info.get("owner_id")) == str(user_id)
+    ]
+
+
+def _access_ids(info: dict, key: str) -> list[int]:
+    """Чистый список ID из friends/viewers: без мусора и дублей."""
+    out = []
+    for raw in info.get(key) or []:
+        try:
+            uid = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if uid not in out:
+            out.append(uid)
+    return out
+
+
+def _set_access(guild_id: int, channel_id: int, key: str, user_id: int, allow: bool) -> bool:
+    """Добавить/убрать человека из friends или viewers. True — запись жива."""
+    rooms = _rooms(guild_id)
+    info = rooms.get(str(channel_id))
+    if info is None:
+        return False
+    ids = _access_ids(info, key)
+    if allow:
+        if user_id not in ids and len(ids) >= MAX_ACCESS_LIST:
+            return False
+        if user_id not in ids:
+            ids.append(user_id)
+    else:
+        ids = [x for x in ids if x != user_id]
+    info[key] = ids
+    _save_rooms(guild_id, rooms)
+    return True
+
+
 # ── Свадьбы ───────────────────────────────────────────────────────────────────
 
 def _marriages(guild_id: int) -> dict:
@@ -114,6 +165,8 @@ def _days_together(since_ts: float) -> int:
 
 MARRIAGE_ROLE_NAME = "💍 В браке"
 DEFAULT_COUPLE_LIMIT = 2
+DEFAULT_ROOM_LIMIT = 1
+MAX_ACCESS_LIST = 25
 
 # Юбилеи: дни вместе
 MILESTONES = [7, 30, 100, 182] + [365 * k for k in range(1, 21)]
@@ -508,6 +561,7 @@ class RoomPanel(discord.ui.View):
         self.children[3].custom_id = f"room_kick_{cid}"
         self.children[4].custom_id = f"room_private_{cid}"
         self.children[5].custom_id = f"room_activity_{cid}"
+        self.children[6].custom_id = f"room_access_{cid}"
 
     @staticmethod
     def _voice_ch(interaction: discord.Interaction, cid: str):
@@ -527,7 +581,10 @@ class RoomPanel(discord.ui.View):
         guild = cls._guild_of(interaction, voice_ch)
         if guild is None:
             return False
+        info = _rooms(guild.id).get(str(voice_ch.id)) or {}
         if interaction.user.id == _owner_of(guild.id, voice_ch.id):
+            return True
+        if interaction.user.id == int(info.get("partner_id") or 0):
             return True
         member = guild.get_member(interaction.user.id)
         return bool(member and member.guild_permissions.administrator)
@@ -607,6 +664,21 @@ class RoomPanel(discord.ui.View):
             ephemeral=True,
         )
 
+    # 7. Доступ: друзья и «только видеть»
+    @discord.ui.button(label="👥 Доступ", style=discord.ButtonStyle.secondary, custom_id="room_access_0", row=3)
+    async def access(self, interaction: discord.Interaction, button: discord.ui.Button):
+        cid = button.custom_id.split("_", 2)[2]
+        vc = self._voice_ch(interaction, cid)
+        if not vc or not self._check_owner(interaction, vc):
+            await interaction.response.send_message("Нет прав.", ephemeral=True); return
+        view = AccessView(vc)
+        await interaction.response.send_message(
+            "Кому открыть комнату?",
+            embed=view.embed(),
+            view=view,
+            ephemeral=True,
+        )
+
 
 # ── Модалки ───────────────────────────────────────────────────────────────────
 
@@ -672,11 +744,171 @@ class KickSelectView(discord.ui.View):
         guild = self.vc.guild
         member = guild.get_member(member_id)
         if member and member.voice and member.voice.channel == self.vc:
+            # Намеренно без мьюта: выгоняем из комнаты, но человек остаётся
+            # полноценным голосовым участником в других каналах.
             await member.move_to(None, reason=f"Выгнан владельцем {interaction.user}")
             await interaction.response.send_message(f"{member.display_name} выгнан.", ephemeral=True)
         else:
             await interaction.response.send_message("Участник уже не в канале.", ephemeral=True)
         self.stop()
+
+
+# ── Доступ: друзья и «только видеть» ──────────────────────────────────────────
+
+class AccessView(discord.ui.View):
+    """Белый список комнаты.
+
+    Друзья видят и заходят, зрители — только видят (без входа).
+    Права выдаются персональным overwrite, поэтому работают даже когда
+    канал скрыт от @everyone кнопкой «🤫 Для друзей».
+    """
+
+    def __init__(self, vc: discord.VoiceChannel):
+        super().__init__(timeout=180)
+        self.vc = vc
+        info = _rooms(vc.guild.id).get(str(vc.id), {})
+        self.friends = _access_ids(info, "friends")
+        self.viewers = _access_ids(info, "viewers")
+
+        friends = discord.ui.UserSelect(
+            placeholder="👫 Пустить: видеть и заходить",
+            min_values=1,
+            max_values=5,
+            row=0,
+        )
+        friends.callback = self._add_friend
+        self.add_item(friends)
+
+        viewers = discord.ui.UserSelect(
+            placeholder="👁 Только видеть (без входа)",
+            min_values=1,
+            max_values=5,
+            row=1,
+        )
+        viewers.callback = self._add_viewer
+        self.add_item(viewers)
+
+        options = self._remove_options()
+        if options:
+            remove = discord.ui.Select(placeholder="Убрать доступ", options=options, row=2)
+            remove.callback = self._remove
+            self.add_item(remove)
+
+    def _remove_options(self) -> list[discord.SelectOption]:
+        options = []
+        seen = set()
+        pairs = [(u, "👫") for u in self.friends] + [(u, "👁") for u in self.viewers]
+        for uid, mark in pairs:
+            if uid in seen:
+                continue
+            seen.add(uid)
+            member = self.vc.guild.get_member(uid)
+            name = member.display_name if member is not None else str(uid)
+            options.append(
+                discord.SelectOption(label=f"{mark} {name}"[:100], value=str(uid))
+            )
+        return options[:MAX_ACCESS_LIST]
+
+    def embed(self) -> discord.Embed:
+        info = _rooms(self.vc.guild.id).get(str(self.vc.id), {})
+        friends = _access_ids(info, "friends")
+        viewers = _access_ids(info, "viewers")
+        lines = []
+        if friends:
+            lines.append("👫 **Заходят:** " + ", ".join(f"<@{u}>" for u in friends))
+        if viewers:
+            lines.append("👁 **Только видят:** " + ", ".join(f"<@{u}>" for u in viewers))
+        if not lines:
+            lines.append("Пока никого. Выбери людей в меню ниже.")
+        lines.append("")
+        lines.append("_«Только видеть» работает, даже если комната скрыта от всех._")
+        return discord.Embed(
+            title="👥 Доступ в уголок",
+            description="\n".join(lines),
+            color=discord.Color.from_str("#a9c9ff"),
+        )
+
+    async def _deny(self, interaction: discord.Interaction):
+        await interaction.response.send_message("Нет прав.", ephemeral=True)
+
+    async def _grant(self, interaction: discord.Interaction, kind: str):
+        if not RoomPanel._check_owner(interaction, self.vc):
+            return await self._deny(interaction)
+        guild = self.vc.guild
+        info = _rooms(guild.id).get(str(self.vc.id), {})
+        owner = int(info.get("owner_id") or 0)
+        partner = int(info.get("partner_id") or 0)
+        key = "friends" if kind == "friend" else "viewers"
+        total_ids = set(_access_ids(info, "friends")) | set(_access_ids(info, "viewers"))
+        added, skipped = [], []
+        for raw in interaction.data.get("values") or []:
+            try:
+                uid = int(raw)
+            except (TypeError, ValueError):
+                continue
+            member = guild.get_member(uid)
+            if member is None or member.bot or uid in (owner, partner):
+                skipped.append(str(uid))
+                continue
+            if uid not in total_ids and len(total_ids) >= MAX_ACCESS_LIST:
+                skipped.append(member.display_name)
+                continue
+            if kind == "friend":
+                perms = {"view_channel": True, "connect": True, "speak": True}
+            else:
+                perms = {"view_channel": True, "connect": False}
+            try:
+                await self.vc.set_permissions(member, **perms)
+            except (discord.Forbidden, discord.HTTPException):
+                skipped.append(member.display_name)
+                continue
+            other = "viewers" if kind == "friend" else "friends"
+            _set_access(guild.id, self.vc.id, other, uid, False)
+            if _set_access(guild.id, self.vc.id, key, uid, True):
+                total_ids.add(uid)
+                added.append(member.display_name)
+            else:
+                skipped.append(member.display_name)
+        if not added:
+            tail = f" Пропустил: {', '.join(skipped)}." if skipped else ""
+            await interaction.response.send_message(
+                "Никого не добавил." + tail, ephemeral=True
+            )
+            return
+        await interaction.response.edit_message(
+            embed=self.embed(), view=AccessView(self.vc)
+        )
+
+    async def _add_friend(self, interaction: discord.Interaction):
+        await self._grant(interaction, "friend")
+
+    async def _add_viewer(self, interaction: discord.Interaction):
+        await self._grant(interaction, "viewer")
+
+    async def _remove(self, interaction: discord.Interaction):
+        if not RoomPanel._check_owner(interaction, self.vc):
+            return await self._deny(interaction)
+        values = interaction.data.get("values") or []
+        if not values:
+            await interaction.response.send_message("Никого не выбрал.", ephemeral=True)
+            return
+        try:
+            uid = int(values[0])
+        except (TypeError, ValueError):
+            await interaction.response.send_message("Не понял, кого убрать.", ephemeral=True)
+            return
+        guild = self.vc.guild
+        _set_access(guild.id, self.vc.id, "friends", uid, False)
+        _set_access(guild.id, self.vc.id, "viewers", uid, False)
+        member = guild.get_member(uid)
+        if member is not None:
+            try:
+                await self.vc.set_permissions(member, overwrite=None)
+            except (discord.Forbidden, discord.HTTPException):
+                pass
+        await interaction.response.edit_message(
+            embed=self.embed(), view=AccessView(self.vc)
+        )
 
 
 # ── Выбор активити ────────────────────────────────────────────────────────────
@@ -869,6 +1101,21 @@ class Rooms(commands.Cog):
             category = guild.get_channel(category_id)
             rooms = _rooms(guild.id)
 
+            # Лимит личных уголков: парное «гнёздышко» — отдельная плюшка пары,
+            # его не считаем. Мёртвые записи (канал уже удалён) тоже не считаем,
+            # иначе человек навсегда застрянет в «лимите».
+            limit = _room_limit(guild.id)
+            mine = [
+                (ch_id, info)
+                for ch_id, info in _owned_rooms(guild.id, member.id)
+                if info.get("kind") != "couple"
+                and guild.get_channel(int(ch_id)) is not None
+            ]
+            if len(mine) >= limit:
+                existing = guild.get_channel(int(mine[0][0])) if mine else None
+                await self._room_limit_refused(member, guild, cfg, limit, existing)
+                return
+
             # Имя канала
             ch_name = f"🛋 {member.display_name}"
 
@@ -909,7 +1156,8 @@ class Rooms(commands.Cog):
                 title="🏠 Твой уголок",
                 description=(
                     f"Твой канал: {vc.mention}\n"
-                    "Используй кнопки ниже для управления."
+                    "Используй кнопки ниже для управления.\n"
+                    "«👥 Доступ» — пустить друзей или дать только видеть."
                 ),
                 color=discord.Color.from_str("#a9c9ff"),
                 timestamp=datetime.datetime.now(),
@@ -966,6 +1214,39 @@ class Rooms(commands.Cog):
                     pass
                 del rooms[str(before.channel.id)]
                 _save_rooms(guild.id, rooms)
+
+    async def _room_limit_refused(self, member, guild, cfg, limit: int, existing=None):
+        """У человека уже есть уголки — новый не создаём, по возможности возвращаем в свой."""
+        if existing is not None:
+            try:
+                await member.move_to(existing)
+                where = f"Вернул тебя в твой уголок: {existing.mention}."
+            except discord.HTTPException:
+                where = f"Твой уголок: {existing.mention}."
+        else:
+            where = "Сначала освободи старый уголок."
+        embed = discord.Embed(
+            title="🏠 Лимит уголков",
+            description=(
+                f"Одному человеку можно держать уголков: **{limit}**.\n"
+                f"{where}"
+            ),
+            color=discord.Color.from_str("#a9c9ff"),
+        )
+        try:
+            await member.send(embed=embed)
+            return
+        except discord.Forbidden:
+            pass
+        except discord.HTTPException:
+            return
+        fallback_id = int(cfg.get("panel_channel_id") or 0)
+        fallback = guild.get_channel(fallback_id) if fallback_id else None
+        if fallback is not None:
+            try:
+                await fallback.send(content=member.mention, embed=embed, delete_after=15)
+            except discord.HTTPException:
+                pass
 
     async def _create_couple_room(self, member: discord.Member, guild: discord.Guild, cfg: dict):
         partner, _since = _alive_partner(guild, member.id)
@@ -1134,6 +1415,7 @@ class Rooms(commands.Cog):
                 f"Ваше гнёздышко: {vc.mention}\n"
                 + (f"Личный чат: {text_ch.mention}\n" if text_ch else "")
                 + f"Комната скрыта от всех, кроме вас двоих.\n"
+                f"«👥 Доступ» — пустить друзей или дать только видеть.\n"
                 f"Вы вместе {days} дн. 💕"
             )
         else:
@@ -1141,6 +1423,7 @@ class Rooms(commands.Cog):
                 f"Ваша комната: {vc.mention}\n"
                 + (f"Личный чат: {text_ch.mention}\n" if text_ch else "")
                 + f"Она скрыта от остальных. Позовите вторую половинку через настройки канала,\n"
+                f"«👥 Доступ» — пустить друзей или дать только видеть.\n"
                 f"а чтобы она появилась сама — женитесь: `/marry @ник` 💍"
             )
         embed = discord.Embed(
@@ -1222,7 +1505,11 @@ class Rooms(commands.Cog):
             color = HEART_COLOR
         else:
             title = "🏠 Твой уголок"
-            desc = f"Твой канал: {vc.mention}\nИспользуй кнопки ниже для управления."
+            desc = (
+                f"Твой канал: {vc.mention}\n"
+                "Используй кнопки ниже для управления.\n"
+                "«👥 Доступ» — друзья и право «только видеть»."
+            )
             color = discord.Color.from_str("#a9c9ff")
         embed = discord.Embed(title=title, description=desc, color=color)
         embed.set_footer(text=f"Владелец: {info.get('owner_name') or interaction.user.display_name}")
@@ -1237,6 +1524,7 @@ class Rooms(commands.Cog):
         panel="Текстовый канал с кнопками управления",
         couple_trigger="Канал-триггер для парных комнат (💗 · Войти)",
         couple_category="Категория, где создаются парные комнаты (💜 Мурмир)",
+        room_limit="Сколько уголков может держать один человек (1–5, по умолчанию 1)",
     )
     @app_commands.checks.has_permissions(administrator=True)
     async def setup_rooms(
@@ -1247,11 +1535,14 @@ class Rooms(commands.Cog):
         panel: discord.TextChannel,
         couple_trigger: discord.VoiceChannel = None,
         couple_category: discord.CategoryChannel = None,
+        room_limit: app_commands.Range[int, 1, 5] = None,
     ):
         cfg = _cfg(interaction.guild.id)
         cfg["trigger_channel_id"] = trigger.id
         cfg["category_id"] = category.id
         cfg["panel_channel_id"] = panel.id
+        if room_limit is not None:
+            cfg["room_limit_per_user"] = int(room_limit)
         if couple_trigger is not None:
             cfg["couple_trigger_id"] = couple_trigger.id
         if couple_category is not None:
@@ -1267,6 +1558,7 @@ class Rooms(commands.Cog):
         embed.add_field(name="Триггер", value=trigger.mention, inline=True)
         embed.add_field(name="Категория", value=category.mention, inline=True)
         embed.add_field(name="Панель", value=panel.mention, inline=True)
+        embed.add_field(name="Уголков на человека", value=str(_room_limit(interaction.guild.id)), inline=True)
         ct = int(cfg.get("couple_trigger_id") or 0)
         cc = int(cfg.get("couple_category_id") or 0)
         ct_ch = interaction.guild.get_channel(ct) if ct else None

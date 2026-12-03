@@ -1,0 +1,320 @@
+# -*- coding: utf-8 -*-
+"""Проверка V2 bot-rooms без Discord: доступы, лимиты, кик без мьюта."""
+
+import asyncio
+import os
+import re
+import sys
+import tempfile
+from types import SimpleNamespace
+
+TMP = tempfile.mkdtemp(prefix="rooms_v2_")
+sys.path.insert(0, r"C:\Users\tomoe\Downloads\bot-rooms")
+
+import storage
+
+storage.DATA_DIR = os.path.join(TMP, "data")
+
+from cogs import rooms as rc
+
+fails = []
+
+
+def check(name, cond, extra=""):
+    print(("OK   " if cond else "FAIL ") + name + (f"  {extra}" if extra else ""))
+    if not cond:
+        fails.append(name)
+
+
+# ── Фейки ────────────────────────────────────────────────────────────────────
+
+class FakePerms:
+    def __init__(self, admin=False):
+        self.administrator = admin
+
+
+class FakeMember:
+    def __init__(self, uid, name=None, bot=False, admin=False):
+        self.id = uid
+        self.display_name = name or f"user{uid}"
+        self.bot = bot
+        self.guild_permissions = FakePerms(admin)
+        self.sent = []
+        self.moved = []
+
+    async def send(self, **kw):
+        self.sent.append(kw)
+
+    async def move_to(self, channel, **kw):
+        self.moved.append((channel, kw))
+
+
+class FakeGuild:
+    def __init__(self, gid, members=()):
+        self.id = gid
+        self.members = {m.id: m for m in members}
+        self.channels = {}
+
+    def get_member(self, uid):
+        return self.members.get(uid)
+
+    def get_channel(self, cid):
+        return self.channels.get(cid)
+
+
+class FakeVC:
+    def __init__(self, gid, cid, guild):
+        self.id = cid
+        self.guild = guild
+        self.guild_id = gid
+        self.mention = f"<#{cid}>"
+        self.perms = {}
+
+    async def set_permissions(self, target, **kw):
+        self.perms[getattr(target, "id", target)] = kw
+
+
+class FakeResponse:
+    def __init__(self):
+        self.sent = []
+        self.edited = []
+
+    async def send_message(self, *a, **kw):
+        self.sent.append((a, kw))
+
+    async def edit_message(self, **kw):
+        self.edited.append(kw)
+
+
+class FakeItx:
+    def __init__(self, uid, values=(), guild=None):
+        self.user = SimpleNamespace(id=uid)
+        self.guild = guild
+        self.data = {"values": list(values)}
+        self.response = FakeResponse()
+
+
+# ── Лимит уголков ────────────────────────────────────────────────────────────
+
+check("default room limit", rc._room_limit(900) == 1)
+
+cfg = rc._cfg(900)
+cfg["room_limit_per_user"] = 3
+rc._save_cfg(900, cfg)
+check("configured room limit", rc._room_limit(900) == 3)
+
+cfg["room_limit_per_user"] = "abc"
+rc._save_cfg(900, cfg)
+check("broken limit falls back", rc._room_limit(900) == 1)
+
+cfg["room_limit_per_user"] = 0
+rc._save_cfg(900, cfg)
+check("zero limit clamps to 1", rc._room_limit(900) == 1)
+
+# ── Владение комнатами ───────────────────────────────────────────────────────
+
+rc._save_rooms(600, {
+    "500": {"owner_id": 1, "partner_id": 2, "kind": "couple"},
+    "501": {"owner_id": 3},
+    "502": {"owner_id": 1},
+})
+owned = {ch for ch, _ in rc._owned_rooms(600, 1)}
+check("owned rooms only by owner", owned == {"500", "502"}, str(sorted(owned)))
+check("partner does not own", rc._owned_rooms(600, 2) == [])
+check("stranger owns nothing", rc._owned_rooms(600, 99) == [])
+
+# ── Списки доступа ───────────────────────────────────────────────────────────
+
+check("access ids parse", rc._access_ids({"friends": ["3", 3, "x", None, "4"]}, "friends") == [3, 4])
+check("access ids missing", rc._access_ids({}, "friends") == [])
+
+rc._save_rooms(601, {"700": {"owner_id": 1, "partner_id": 2}})
+check("set access add", rc._set_access(601, 700, "friends", 3, True) is True)
+check("set access dedupe", rc._set_access(601, 700, "friends", 3, True) is True)
+check("friend stored once", rc._access_ids(rc._rooms(601)["700"], "friends") == [3])
+check("set access remove", rc._set_access(601, 700, "friends", 3, False) is True)
+check("friend removed", rc._access_ids(rc._rooms(601)["700"], "friends") == [])
+check("set access missing room", rc._set_access(601, 999, "friends", 3, True) is False)
+
+for uid in range(100, 125):
+    rc._set_access(601, 700, "viewers", uid, True)
+check("access cap", rc._set_access(601, 700, "viewers", 125, True) is False)
+check("access cap keeps 25", len(rc._access_ids(rc._rooms(601)["700"], "viewers")) == 25)
+
+# ── Права владельца/партнёра/админа ──────────────────────────────────────────
+
+guild = FakeGuild(601, [
+    FakeMember(1, "owner"),
+    FakeMember(2, "partner"),
+    FakeMember(3, "friend"),
+    FakeMember(9, "admin", admin=True),
+])
+vc = FakeVC(601, 700, guild)
+guild.channels[700] = vc
+
+owner_itx = FakeItx(1, guild=guild)
+partner_itx = FakeItx(2, guild=guild)
+stranger_itx = FakeItx(3, guild=guild)
+admin_itx = FakeItx(9, guild=guild)
+check("owner allowed", rc.RoomPanel._check_owner(owner_itx, vc) is True)
+check("partner allowed", rc.RoomPanel._check_owner(partner_itx, vc) is True)
+check("stranger denied", rc.RoomPanel._check_owner(stranger_itx, vc) is False)
+check("admin allowed", rc.RoomPanel._check_owner(admin_itx, vc) is True)
+
+# ── Панель: новая кнопка ─────────────────────────────────────────────────────
+
+panel = rc.RoomPanel(700)
+check("panel has access button", len(panel.children) == 7, str(len(panel.children)))
+check("access custom id", panel.children[6].custom_id == "room_access_700")
+check("access button label", "Доступ" in panel.children[6].label)
+
+# ── Вьюха доступа: пустая и заполненная ──────────────────────────────────────
+
+rc._save_rooms(601, {"700": {"owner_id": 1, "partner_id": 2}})
+empty_view = rc.AccessView(vc)
+check("empty access view has 2 pickers", len(empty_view.children) == 2, str(len(empty_view.children)))
+check("empty access embed", "Пока никого" in empty_view.embed().description)
+
+rc._save_rooms(601, {"700": {"owner_id": 1, "partner_id": 2, "friends": [3], "viewers": [4]}})
+filled_view = rc.AccessView(vc)
+check("filled access view has remove", len(filled_view.children) == 3, str(len(filled_view.children)))
+labels = [o.label for o in filled_view.children[2].options]
+check("friend marked in remove", any(l.startswith("👫") for l in labels), str(labels))
+check("viewer marked in remove", any(l.startswith("👁") for l in labels), str(labels))
+embed_text = filled_view.embed().description
+check("embed lists friend", "<@3>" in embed_text)
+check("embed lists viewer", "<@4>" in embed_text)
+
+# ── Добавление друга ─────────────────────────────────────────────────────────
+
+rc._save_rooms(601, {"700": {"owner_id": 1, "partner_id": 2}})
+view = rc.AccessView(vc)
+itx = FakeItx(1, values=["3"], guild=guild)
+asyncio.run(view._grant(itx, "friend"))
+check(
+    "friend gets connect",
+    vc.perms.get(3) == {"view_channel": True, "connect": True, "speak": True},
+    str(vc.perms.get(3)),
+)
+check("friend saved", rc._access_ids(rc._rooms(601)["700"], "friends") == [3])
+check("friend view edited", bool(itx.response.edited))
+
+# ── Только видеть: понижение прав ───────────────────────────────────────────
+
+view2 = rc.AccessView(vc)
+itx2 = FakeItx(1, values=["3"], guild=guild)
+asyncio.run(view2._grant(itx2, "viewer"))
+check(
+    "viewer cannot connect",
+    vc.perms.get(3) == {"view_channel": True, "connect": False},
+    str(vc.perms.get(3)),
+)
+info = rc._rooms(601)["700"]
+check("viewer moved out of friends", rc._access_ids(info, "friends") == [])
+check("viewer saved", rc._access_ids(info, "viewers") == [3])
+
+# ── Обратное повышение: друг из зрителя ─────────────────────────────────────
+
+view3 = rc.AccessView(vc)
+itx3 = FakeItx(1, values=["3"], guild=guild)
+asyncio.run(view3._grant(itx3, "friend"))
+info = rc._rooms(601)["700"]
+check("friend moved out of viewers", rc._access_ids(info, "viewers") == [])
+check("friend back", rc._access_ids(info, "friends") == [3])
+
+# ── Убрать доступ ───────────────────────────────────────────────────────────
+
+view4 = rc.AccessView(vc)
+itx4 = FakeItx(1, values=["3"], guild=guild)
+asyncio.run(view4._remove(itx4))
+check("remove resets overwrite", vc.perms.get(3) == {"overwrite": None}, str(vc.perms.get(3)))
+info = rc._rooms(601)["700"]
+check("remove clears lists", rc._access_ids(info, "friends") == [] and rc._access_ids(info, "viewers") == [])
+
+# ── Владельца и партнёра в список не пускаем ─────────────────────────────────
+
+rc._save_rooms(601, {"700": {"owner_id": 1, "partner_id": 2}})
+view5 = rc.AccessView(vc)
+itx5 = FakeItx(1, values=["1", "2"], guild=guild)
+asyncio.run(view5._grant(itx5, "friend"))
+check("owner/partner skipped", 1 not in vc.perms and 2 not in vc.perms)
+check("skip answered", bool(itx5.response.sent))
+
+# ── Бота в доступ не пускаем ────────────────────────────────────────────────
+
+guild.members[10] = FakeMember(10, "bot", bot=True)
+view6 = rc.AccessView(vc)
+itx6 = FakeItx(1, values=["10"], guild=guild)
+asyncio.run(view6._grant(itx6, "friend"))
+check("bot skipped", 10 not in vc.perms)
+
+# ── Лимит: возврат в существующий уголок ────────────────────────────────────
+
+class LimitGuild(FakeGuild):
+    def __init__(self, gid, members=()):
+        super().__init__(gid, members)
+        self.panel = None
+
+    def get_channel(self, cid):
+        if cid == 4242:
+            return self.panel
+        return super().get_channel(cid)
+
+
+limit_guild = LimitGuild(602, [FakeMember(1, "owner")])
+existing = FakeVC(602, 800, limit_guild)
+limit_guild.channels[800] = existing
+cog = rc.Rooms.__new__(rc.Rooms)
+member = FakeMember(1, "owner")
+asyncio.run(cog._room_limit_refused(member, limit_guild, {}, 1, existing))
+check("limit moves to existing", member.moved and member.moved[0][0] is existing, str(member.moved))
+check("limit sends dm", bool(member.sent))
+check("limit embed title", "Лимит" in member.sent[0]["embed"].title, member.sent[0]["embed"].title)
+
+member2 = FakeMember(5, "solo")
+asyncio.run(cog._room_limit_refused(member2, limit_guild, {}, 2, None))
+check("limit no room no move", member2.moved == [])
+check("limit no room explains", "освободи" in member2.sent[0]["embed"].description.lower())
+
+# ── Кик: без мьюта ──────────────────────────────────────────────────────────
+
+src = open("cogs/rooms.py", encoding="utf-8").read()
+i_kick = src.find("class KickSelectView")
+i_access = src.find("# ── Доступ: друзья")
+kick_src = src[i_kick:i_access]
+check("kick moves out", "move_to(None" in kick_src)
+check("kick has no mute", "mute" not in kick_src.lower(), kick_src.lower()[:80])
+
+# ── Настройка и регистрация ─────────────────────────────────────────────────
+
+check("setup has room_limit", "room_limit: app_commands.Range[int, 1, 5] = None" in src)
+check("setup stores room_limit", 'cfg["room_limit_per_user"] = int(room_limit)' in src)
+check("listener enforces limit", "_room_limit_refused(member, guild, cfg, limit, existing)" in src)
+check("limit ignores couple nest", 'info.get("kind") != "couple"' in src)
+check("access button wired", 'self.children[6].custom_id = f"room_access_{cid}"' in src)
+
+
+async def load_cog():
+    import discord
+    from discord.ext import commands
+
+    bt = commands.Bot(command_prefix="!", intents=discord.Intents.default())
+    await bt.load_extension("cogs.rooms")
+    return bt
+
+
+bt = asyncio.run(load_cog())
+names = {c.name for c in bt.tree.get_commands()}
+check(
+    "commands still load",
+    {"my_room", "setup_rooms", "rooms", "marry", "divorce", "marriage", "couples", "setup_couples"} <= names,
+    str(sorted(names)),
+)
+
+cjk = len(re.findall(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]", src))
+check("no CJK", cjk == 0, str(cjk))
+
+print(f"\nВсего провалов: {len(fails)}")
+if fails:
+    print("Провалились: " + ", ".join(fails))
+sys.exit(1 if fails else 0)
