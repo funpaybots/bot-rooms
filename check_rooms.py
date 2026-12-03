@@ -202,6 +202,57 @@ asyncio.run(prop_session2.edit_all(prop_session2.expire_embed()))
 check("edit_all hits both", len(m_c.edits) == 1 and len(m_d.edits) == 1)
 check("edit_all strips view", m_d.edits[0].get("view") is None)
 
+# ── Жёсткий дедлайн предложения и уборка после рестарта ──────────────────────
+
+class _ProposalChannel:
+    def __init__(self, cid):
+        self.id = cid
+
+
+class _ProposalMessage:
+    def __init__(self, mid, cid):
+        self.id = mid
+        self.channel = _ProposalChannel(cid)
+        self.edits = []
+
+    async def edit(self, **kw):
+        self.edits.append(kw)
+
+
+class _ProposalGuild:
+    def __init__(self, gid):
+        self.id = gid
+
+
+deadline_session = rc.ProposalSession(
+    _FakeDiscordMember(1), _FakeDiscordMember(2), _ProposalGuild(777)
+)
+check("proposal starts alive", deadline_session.remaining() > 0)
+deadline_session.created_at -= rc.ProposalSession.TIMEOUT + 1
+check("proposal deadline expires", deadline_session.remaining() <= 0)
+
+persist_session = rc.ProposalSession(
+    _FakeDiscordMember(1), _FakeDiscordMember(2), _ProposalGuild(777)
+)
+persist_session.attach(_ProposalMessage(11, 111), rc.ProposalView(persist_session))
+persist_session.attach(_ProposalMessage(22, 222), rc.ProposalView(persist_session))
+persist_session.persist()
+proposal_key = rc._proposal_key(777, 1, 2)
+stored = rc.load(rc.PROPOSALS_FILE, {})
+check("proposal persisted", proposal_key in stored, str(list(stored)))
+check(
+    "proposal stores both messages",
+    len(stored.get(proposal_key, {}).get("entries", [])) == 2,
+)
+persist_session.finish()
+check("proposal dropped after finish", proposal_key not in rc.load(rc.PROPOSALS_FILE, {}))
+
+src = open("cogs/rooms.py", encoding="utf-8").read()
+check("answer checks hard deadline", "session.remaining() <= 0" in src)
+check("marry starts hard timer", "session.start()" in src)
+check("startup expires stale proposals", "_expire_stale_proposals" in src)
+check("startup cleanup once per process", "_stale_proposals_checked" in src)
+
 src = open("cogs/rooms.py", encoding="utf-8").read()
 check("marry sends DM", "await user.send(embed=dm_embed, view=dm_view)" in src)
 check(

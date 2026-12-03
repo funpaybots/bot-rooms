@@ -5,6 +5,7 @@
 в той же категории с кнопками управления в текстовом канале-панели.
 """
 
+import asyncio
 import datetime
 import logging
 import time
@@ -21,6 +22,7 @@ log = logging.getLogger(__name__)
 ROOMS_FILE = "rooms.json"
 SETTINGS_FILE = "settings.json"
 MARRIAGES_FILE = "marriages.json"
+PROPOSALS_FILE = "proposals.json"
 
 # ID канала-триггера и категории на сервере Roet (можно переопределить через /setup_rooms)
 DEFAULT_TRIGGER_CH = 1573423260513607771   # ➕ · Создать уголок
@@ -64,6 +66,35 @@ def _save_cfg(guild_id: int, cfg: dict):
     data = load(SETTINGS_FILE, {})
     data[str(guild_id)] = cfg
     save(SETTINGS_FILE, data)
+
+
+def _proposal_key(guild_id: int, proposer_id: int, target_id: int) -> str:
+    return f"{guild_id}:{proposer_id}:{target_id}"
+
+
+def _save_proposal(
+    guild_id: int,
+    proposer_id: int,
+    target_id: int,
+    entries: list,
+    created_at: float,
+):
+    """Запомнить живое предложение: после рестарта кнопки уже мёртвые."""
+    data = load(PROPOSALS_FILE, {})
+    data[_proposal_key(guild_id, proposer_id, target_id)] = {
+        "guild_id": guild_id,
+        "proposer_id": proposer_id,
+        "target_id": target_id,
+        "entries": entries,
+        "created_at": created_at,
+    }
+    save(PROPOSALS_FILE, data)
+
+
+def _drop_proposal(guild_id: int, proposer_id: int, target_id: int):
+    data = load(PROPOSALS_FILE, {})
+    if data.pop(_proposal_key(guild_id, proposer_id, target_id), None) is not None:
+        save(PROPOSALS_FILE, data)
 
 
 def _owner_of(guild_id: int, channel_id: int) -> int | None:
@@ -478,10 +509,61 @@ class ProposalSession:
         self.answered = False
         self.messages: list[discord.Message] = []
         self.views: list["ProposalView"] = []
+        self.created_at = time.time()
+        self.timer: asyncio.Task | None = None
 
     def attach(self, message: discord.Message, view: "ProposalView"):
         self.messages.append(message)
         self.views.append(view)
+
+    def start(self):
+        """Жёсткий таймер от создания: клики по кнопкам его не продлевают."""
+        if self.timer is None or self.timer.done():
+            self.timer = asyncio.create_task(self._expire_later())
+        self.persist()
+
+    async def _expire_later(self):
+        try:
+            await asyncio.sleep(self.TIMEOUT)
+        except asyncio.CancelledError:
+            return
+        await self.expire()
+
+    def remaining(self) -> float:
+        return self.TIMEOUT - (time.time() - self.created_at)
+
+    def persist(self):
+        """Сохранить, чтобы после рестарта погасить осиротевшие кнопки."""
+        guild_id = getattr(self.guild, "id", 0)
+        if not guild_id:
+            return
+        entries = [
+            {
+                "channel_id": getattr(getattr(msg, "channel", None), "id", 0),
+                "message_id": getattr(msg, "id", 0),
+            }
+            for msg in self.messages
+        ]
+        _save_proposal(
+            guild_id,
+            self.proposer.id,
+            self.target.id,
+            entries,
+            self.created_at,
+        )
+
+    def finish(self):
+        """Снять таймер и забыть предложение (ответили или истекло)."""
+        try:
+            current = asyncio.current_task()
+        except RuntimeError:
+            current = None
+        if self.timer is not None and not self.timer.done() and self.timer is not current:
+            self.timer.cancel()
+        self.timer = None
+        guild_id = getattr(self.guild, "id", 0)
+        if guild_id:
+            _drop_proposal(guild_id, self.proposer.id, self.target.id)
 
     def stop_all(self):
         for view in self.views:
@@ -512,7 +594,10 @@ class ProposalSession:
             return
         self.answered = True
         self.stop_all()
-        await self.edit_all(self.expire_embed())
+        try:
+            await self.edit_all(self.expire_embed())
+        finally:
+            self.finish()
 
 
 class ProposalView(discord.ui.View):
@@ -536,9 +621,15 @@ class ProposalView(discord.ui.View):
         if session.answered:
             await interaction.response.defer()
             return
+        # Клики по кнопкам продлевают таймаут в discord.py — режем по времени создания
+        if session.remaining() <= 0:
+            await interaction.response.defer()
+            await session.expire()
+            return
 
         session.answered = True
         session.stop_all()
+        session.finish()
         # Отвечать можно и из канала, и из ЛС — правим оба сообщения вручную
         await interaction.response.defer()
 
@@ -1076,6 +1167,51 @@ class ActivitySelectView(discord.ui.View):
 class Rooms(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
+        self._stale_proposals_checked = False
+
+    async def _expire_stale_proposals(self):
+        """После рестарта кнопки предложений мертвы — гасим их и убираем."""
+        data = load(PROPOSALS_FILE, {})
+        if not data:
+            return
+        changed = False
+        for key, info in list(data.items()):
+            try:
+                guild = self.bot.get_guild(int(info.get("guild_id") or 0))
+            except (TypeError, ValueError):
+                guild = None
+            if guild is None:
+                continue
+            embed = discord.Embed(
+                title="⏳ Время вышло",
+                description=(
+                    "Бот перезапускался — предложение больше не активно.\n"
+                    "Сделать заново: `/marry @ник`"
+                ),
+                color=discord.Color.dark_grey(),
+            )
+            for entry in info.get("entries") or []:
+                try:
+                    cid = int(entry.get("channel_id") or 0)
+                    mid = int(entry.get("message_id") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if not cid or not mid:
+                    continue
+                channel = self.bot.get_channel(cid)
+                if channel is None:
+                    try:
+                        channel = await self.bot.fetch_channel(cid)
+                    except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                        continue
+                try:
+                    await channel.get_partial_message(mid).edit(embed=embed, view=None)
+                except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                    pass
+            data.pop(key, None)
+            changed = True
+        if changed:
+            save(PROPOSALS_FILE, data)
 
     @tasks.loop(hours=1)
     async def _anniversaries(self):
@@ -1156,6 +1292,13 @@ class Rooms(commands.Cog):
         # Годовщины: запускаем раз в час, только после реального старта
         if not self._anniversaries.is_running():
             self._anniversaries.start()
+        # Осиротевшие предложения: один раз за процесс, чтобы реконнект не убивал живые
+        if not self._stale_proposals_checked:
+            self._stale_proposals_checked = True
+            try:
+                await self._expire_stale_proposals()
+            except Exception:
+                log.exception("Не смог погасить старые предложения")
         # Восстановить persistent views для всех живых комнат + вычистить умершие
         data = load(ROOMS_FILE, {})
         for guild_id, rooms in data.items():
@@ -1897,6 +2040,9 @@ class Rooms(commands.Cog):
             pass
         else:
             session.attach(dm_msg, dm_view)
+
+        # Жёсткие 2 минуты от создания + запись на случай рестарта
+        session.start()
 
     @app_commands.command(name="divorce", description="Развестись 💔")
     async def divorce(self, interaction: discord.Interaction):
