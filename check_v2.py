@@ -276,6 +276,46 @@ asyncio.run(cog._room_limit_refused(member2, limit_guild, {}, 2, None))
 check("limit no room no move", member2.moved == [])
 check("limit no room explains", "освободи" in member2.sent[0]["embed"].description.lower())
 
+# ── Слушатель: при лимите канал не создаётся ────────────────────────────────
+
+class ListenerGuild(FakeGuild):
+    def __init__(self, gid, members=()):
+        super().__init__(gid, members)
+        self.created = []
+
+    async def create_voice_channel(self, *a, **kw):
+        self.created.append((a, kw))
+        return FakeVC(self.id, 999, self)
+
+
+listener_guild = ListenerGuild(603)
+trigger = FakeVC(603, 1, listener_guild)
+category = FakeVC(603, 2, listener_guild)
+panel_ch = FakeVC(603, 3, listener_guild)
+existing_room = FakeVC(603, 800, listener_guild)
+for ch in (trigger, category, panel_ch, existing_room):
+    listener_guild.channels[ch.id] = ch
+
+listener_cfg = rc._cfg(603)
+listener_cfg.update({
+    "trigger_channel_id": 1,
+    "category_id": 2,
+    "panel_channel_id": 3,
+    "couple_trigger_id": 0,
+    "room_limit_per_user": 1,
+})
+rc._save_cfg(603, listener_cfg)
+rc._save_rooms(603, {"800": {"owner_id": 42, "kind": "single"}})
+
+listener_member = FakeMember(42, "owner")
+listener_member.guild = listener_guild
+before = SimpleNamespace(channel=None)
+after = SimpleNamespace(channel=trigger)
+asyncio.run(cog.on_voice_state_update(listener_member, before, after))
+check("listener creates no room at limit", listener_guild.created == [])
+check("listener moves to own room", listener_member.moved and listener_member.moved[0][0] is existing_room)
+check("listener warns owner", bool(listener_member.sent))
+
 # ── Кик: без мьюта ──────────────────────────────────────────────────────────
 
 src = open("cogs/rooms.py", encoding="utf-8").read()
