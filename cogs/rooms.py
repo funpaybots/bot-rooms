@@ -188,6 +188,13 @@ def _remove_marriage(guild_id: int, a: int, b: int):
     _save_marriages(guild_id, data)
 
 
+def _pair_hidden(data: dict, a: int, b: int) -> bool:
+    """Пара попросила не показывать её в публичных списках."""
+    ea = data.get(str(a)) or {}
+    eb = data.get(str(b)) or {}
+    return bool(ea.get("hidden") or eb.get("hidden"))
+
+
 def _days_together(since_ts: float) -> int:
     return max(0, int((time.time() - since_ts) // 86400))
 
@@ -2179,11 +2186,21 @@ class Rooms(commands.Cog):
             ),
             color=discord.Color.red(),
         )
-        await interaction.response.send_message(embed=embed, view=DivorceView(interaction.user, partner))
+        await interaction.response.send_message(
+            embed=embed, view=DivorceView(interaction.user, partner), ephemeral=True
+        )
 
     @app_commands.command(name="marriage", description="Твой брак: кто, сколько дней 💕")
-    @app_commands.describe(user="Чей брак посмотреть (по умолчанию твой)")
-    async def marriage(self, interaction: discord.Interaction, user: discord.Member = None):
+    @app_commands.describe(
+        user="Чей брак посмотреть (по умолчанию твой)",
+        privacy="Скрыть пару из публичных списков (для своей пары)",
+    )
+    async def marriage(
+        self,
+        interaction: discord.Interaction,
+        user: discord.Member = None,
+        privacy: bool = None,
+    ):
         member = user or interaction.user
         partner, since = _alive_partner(interaction.guild, member.id)
         if not partner:
@@ -2192,6 +2209,31 @@ class Rooms(commands.Cog):
                 f"{who} свободен(на) 💫 Сердце ищет пару — `/marry @ник`.",
                 ephemeral=True,
             )
+            return
+        data = _marriages(interaction.guild.id)
+        if privacy is not None:
+            if member.id != interaction.user.id:
+                await interaction.response.send_message(
+                    "Приватность своей пары может менять только участник пары.",
+                    ephemeral=True,
+                )
+                return
+            for u in (interaction.user.id, partner.id):
+                entry = data.get(str(u))
+                if entry is not None:
+                    entry["hidden"] = bool(privacy)
+            _save_marriages(interaction.guild.id, data)
+            text = (
+                "🙈 Пара скрыта из публичных списков. Годовщины и комната работают."
+                if privacy
+                else "👀 Пара снова видна в публичных списках."
+            )
+            await interaction.response.send_message(text, ephemeral=True)
+            return
+        if interaction.user.id not in (member.id, partner.id) and _pair_hidden(
+            data, member.id, partner.id
+        ):
+            await interaction.response.send_message("Эта пара скрыла информацию 💫", ephemeral=True)
             return
         days = _days_together(since)
         date = discord.utils.format_dt(datetime.datetime.fromtimestamp(since), "D")
@@ -2212,7 +2254,7 @@ class Rooms(commands.Cog):
             timestamp=datetime.datetime.now(),
         )
         embed.set_footer(text="Уголок для двоих: 💗 · Войти · Годовщины отмечаем сами")
-        await interaction.response.send_message(embed=embed)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @app_commands.command(name="couples", description="Самые крепкие пары сервера 💞")
     async def couples(self, interaction: discord.Interaction):
@@ -2225,6 +2267,8 @@ class Rooms(commands.Cog):
             if key in seen:
                 continue
             seen.add(key)
+            if _pair_hidden(data, int(uid), pid):
+                continue
             a = interaction.guild.get_member(int(uid))
             b = interaction.guild.get_member(pid)
             if not a or not b:

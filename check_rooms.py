@@ -110,6 +110,11 @@ check("milestone text 365", rc._milestone_text(365) == "1 год вместе")
 check("milestone text 730", rc._milestone_text(730) == "2 года вместе")
 check("milestone text 1460", rc._milestone_text(1460) == "4 года вместе")
 
+# Приватность пары
+check("pair visible by default", not rc._pair_hidden({"1": {}, "2": {}}, 1, 2))
+check("pair hidden by own flag", rc._pair_hidden({"1": {"hidden": True}, "2": {}}, 1, 2))
+check("pair hidden by partner flag", rc._pair_hidden({"1": {}, "2": {"hidden": True}}, 1, 2))
+
 # Парная комната ищется по паре, порядок не важен
 rc._save_rooms(556, {
     "100": {"owner_id": 1, "partner_id": 2, "kind": "couple", "text_channel_id": 101},
