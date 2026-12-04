@@ -1392,28 +1392,24 @@ class Rooms(commands.Cog):
             color=HEART_COLOR,
             timestamp=datetime.datetime.now(),
         )
-        # 1) личный чат пары, 2) канал поздравлений, 3) ЛС
+        # Только пара: сначала ЛС каждому, если ЛС закрыты — приватный чат пары.
+        # Публичный канал не используем: годовщины не должны светиться на сервере.
+        sent = False
+        for m in (a, b):
+            try:
+                await m.send(embed=embed)
+                sent = True
+            except (discord.Forbidden, discord.HTTPException):
+                pass
+        if sent:
+            return
         _vc_id, room = _couple_room_for(guild.id, a.id, b.id)
         text_id = room.get("text_channel_id") if room else None
         text_ch = guild.get_channel(int(text_id)) if text_id else None
         if text_ch is not None:
             try:
                 await text_ch.send(embed=embed)
-                return
             except discord.HTTPException:
-                pass
-        ann_id = int(_cfg(guild.id).get("couple_announce_id") or 0)
-        ann_ch = guild.get_channel(ann_id) if ann_id else None
-        if ann_ch is not None:
-            try:
-                await ann_ch.send(embed=embed)
-                return
-            except discord.HTTPException:
-                pass
-        for m in (a, b):
-            try:
-                await m.send(embed=embed)
-            except (discord.Forbidden, discord.HTTPException):
                 pass
 
     @commands.Cog.listener()
@@ -1984,7 +1980,6 @@ class Rooms(commands.Cog):
         text_chat="Создавать паре общий текстовый чат",
         marriage_role="Роль для женатых (по умолчанию «💍 В браке»)",
         panel="Куда кидать панель, если у пары закрыты ЛС",
-        announce="Канал для поздравлений с годовщинами",
     )
     @app_commands.checks.has_permissions(administrator=True)
     async def setup_couples(
@@ -1996,7 +1991,6 @@ class Rooms(commands.Cog):
         text_chat: bool = None,
         marriage_role: discord.Role = None,
         panel: discord.TextChannel = None,
-        announce: discord.TextChannel = None,
     ):
         # Откладываем ответ сразу: перепрятывание комнат ниже — это запрос к API на
         # каждую роль сервера, и без defer Discord убивает интеракцию за 3 секунды.
@@ -2017,8 +2011,6 @@ class Rooms(commands.Cog):
             cfg["marriage_role_id"] = marriage_role.id
         if panel is not None:
             cfg["couple_panel_id"] = panel.id
-        if announce is not None:
-            cfg["couple_announce_id"] = announce.id
         _save_cfg(interaction.guild.id, cfg)
 
         # Старые комнаты тоже прячем: права категории иначе пускают стафф внутрь
@@ -2031,8 +2023,6 @@ class Rooms(commands.Cog):
         cc_ch = g.get_channel(cc) if cc else None
         role_id = int(cfg.get("marriage_role_id") or 0)
         role = g.get_role(role_id) if role_id else None
-        an = int(cfg.get("couple_announce_id") or 0)
-        ann_ch = g.get_channel(an) if an else None
         lim = int(cfg.get("couple_limit") or DEFAULT_COUPLE_LIMIT)
         text_on = bool(cfg.get("couple_text_chat", True))
 
@@ -2057,7 +2047,7 @@ class Rooms(commands.Cog):
         pn = int(cfg.get("couple_panel_id") or 0)
         pn_ch = g.get_channel(pn) if pn else None
         embed.add_field(name="Панель (если ЛС закрыты)", value=pn_ch.mention if pn_ch else "—", inline=True)
-        embed.add_field(name="Канал годовщин", value=ann_ch.mention if ann_ch else "ЛС/чат пары", inline=True)
+        embed.add_field(name="Годовщины", value="только паре — в ЛС", inline=True)
         hidden_roles = _roles_to_hide(g)
         privacy = (
             f"комнаты закрыты от всех ролей ({len(hidden_roles)}), видят только двое"
