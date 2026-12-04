@@ -300,6 +300,111 @@ async def _hide_existing_couple_rooms(guild) -> int:
     return fixed
 
 
+# ── Закрытие комнаты: роли не должны перебивать запрет ────────────────────────
+
+def _is_role(target) -> bool:
+    return hasattr(target, "permissions") and hasattr(target, "is_default")
+
+
+def _is_member(target) -> bool:
+    return hasattr(target, "bot") and hasattr(target, "roles")
+
+
+def _keep_on_lock(info: dict) -> set[int]:
+    """Кого не трогаем при закрытии: владелец, партнёр и друзья из «👥 Доступ»."""
+    keep = set(_access_ids(info, "friends"))
+    for key in ("owner_id", "partner_id"):
+        try:
+            uid = int(info.get(key) or 0)
+        except (TypeError, ValueError):
+            continue
+        if uid:
+            keep.add(uid)
+    return keep
+
+
+async def _seal_room(vc, *, locked: bool, info: dict) -> dict:
+    """Закрывает/открывает вход, обходя allow ролей.
+
+    Discord применяет allow роли поверх deny у @everyone: если категория
+    разрешила вход какой-то роли, человек зайдёт в «закрытую» комнату.
+    Поэтому при закрытии запрещаем connect всем ролям и личным разрешениям,
+    кроме владельца, партнёра и друзей. Что меняли — вернём при открытии.
+    """
+    guild = vc.guild
+    result = {"roles": 0, "members": 0, "kicked": 0, "errors": 0, "saved": None}
+    keep = _keep_on_lock(info)
+
+    async def _set(target, overwrite) -> bool:
+        try:
+            await vc.set_permissions(target, overwrite=overwrite)
+            return True
+        except (discord.Forbidden, discord.HTTPException):
+            result["errors"] += 1
+            return False
+
+    everyone = vc.overwrites_for(guild.default_role)
+    everyone.connect = False if locked else None
+    await _set(guild.default_role, everyone)
+
+    if locked:
+        saved = {"roles": [], "members": []}
+        for target, overwrite in list(vc.overwrites.items()):
+            if not _is_role(target) or target.is_default():
+                continue
+            if overwrite.connect is True:
+                overwrite.connect = False
+                if await _set(target, overwrite):
+                    saved["roles"].append(target.id)
+                    result["roles"] += 1
+        for target, overwrite in list(vc.overwrites.items()):
+            if not _is_member(target) or target.bot or target.id in keep:
+                continue
+            if overwrite.connect is True:
+                overwrite.connect = False
+                if await _set(target, overwrite):
+                    saved["members"].append(target.id)
+                    result["members"] += 1
+        result["saved"] = saved
+        # закрытая комната не должна оставаться с гостями внутри
+        for member in list(getattr(vc, "members", []) or []):
+            if getattr(member, "bot", False) or member.id in keep:
+                continue
+            try:
+                await member.move_to(None)
+                result["kicked"] += 1
+            except (discord.Forbidden, discord.HTTPException):
+                result["errors"] += 1
+        return result
+
+    saved = info.get("lock_saved") or {}
+    for raw in saved.get("roles") or []:
+        try:
+            role = guild.get_role(int(raw))
+        except (TypeError, ValueError):
+            role = None
+        if role is None:
+            continue
+        overwrite = vc.overwrites_for(role)
+        if overwrite.connect is False:
+            overwrite.connect = True
+            if await _set(role, overwrite):
+                result["roles"] += 1
+    for raw in saved.get("members") or []:
+        try:
+            member = guild.get_member(int(raw))
+        except (TypeError, ValueError):
+            member = None
+        if member is None:
+            continue
+        overwrite = vc.overwrites_for(member)
+        if overwrite.connect is False:
+            overwrite.connect = True
+            if await _set(member, overwrite):
+                result["members"] += 1
+    return result
+
+
 # ── Звук в комнате ────────────────────────────────────────────────────────────
 
 async def _allow_speak(channel, guild, reason: str = "Комната для общения: разрешаю говорить") -> bool:
@@ -786,12 +891,36 @@ class RoomPanel(discord.ui.View):
         vc = self._voice_ch(interaction, cid)
         if not vc or not self._check_owner(interaction, vc):
             await interaction.response.send_message("Нет прав.", ephemeral=True); return
-        ow = vc.overwrites_for(vc.guild.default_role)
+        # Операций много (роли, выгон) — отвечаем сразу, чтобы не ловить 3 секунды
+        await interaction.response.defer(ephemeral=True)
+        guild = vc.guild
+        ow = vc.overwrites_for(guild.default_role)
         currently_locked = ow.connect is False
-        ow.connect = None if currently_locked else False
-        await vc.set_permissions(vc.guild.default_role, overwrite=ow)
+        rooms = _rooms(guild.id)
+        info = rooms.get(str(vc.id)) or {}
+        try:
+            result = await _seal_room(vc, locked=not currently_locked, info=info)
+        except Exception:
+            log.exception("Не смог переключить замок в канале %s", vc.id)
+            await interaction.followup.send("Не смог — глянь лог бота.", ephemeral=True)
+            return
+        entry = rooms.get(str(vc.id))
+        if entry is not None:
+            entry["locked"] = not currently_locked
+            if result["saved"] is not None:
+                entry["lock_saved"] = result["saved"]
+            else:
+                entry.pop("lock_saved", None)
+            _save_rooms(guild.id, rooms)
         state = "открыт 🔓" if currently_locked else "закрыт 🔒"
-        await interaction.response.send_message(f"Канал {state}.", ephemeral=True)
+        tail = ""
+        if not currently_locked:
+            tail = f" Ролей с доступом закрыл: {result['roles']}."
+            if result["kicked"]:
+                tail += f" Выгнал: {result['kicked']}."
+            if result["errors"]:
+                tail += f" Не смог тронуть: {result['errors']} (роль выше бота?)."
+        await interaction.followup.send(f"Канал {state}.{tail}", ephemeral=True)
 
     # 2. Лимит участников
     @discord.ui.button(label="👥 Лимит", style=discord.ButtonStyle.secondary, custom_id="room_limit_0", row=0)

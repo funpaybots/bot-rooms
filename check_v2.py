@@ -407,6 +407,117 @@ clean_result = asyncio.run(rc._fix_room_audio(clean_vc, "owner"))
 check("audio clean room", not any(clean_result.values()), str(clean_result))
 check("audio clean text", "Всё уже было в порядке" in rc._voice_result_embed(clean_result).description)
 
+# ── Замок: allow ролей не должен пускать в закрытую комнату ──────────────────
+
+class LockRole:
+    def __init__(self, rid, default=False):
+        self.id = rid
+        self.permissions = SimpleNamespace()
+        self.is_default = lambda: default
+
+
+class LockMember:
+    def __init__(self, uid, bot=False):
+        self.id = uid
+        self.bot = bot
+        self.roles = []
+        self.moved = []
+
+    async def move_to(self, channel, **kw):
+        self.moved.append(channel)
+
+
+class LockGuild:
+    def __init__(self):
+        self.id = 999
+        self.default_role = LockRole(0, default=True)
+        self.roles = {}
+        self.members = {}
+
+    def get_role(self, rid):
+        return self.roles.get(rid)
+
+    def get_member(self, uid):
+        return self.members.get(uid)
+
+
+class LockVC:
+    def __init__(self, guild):
+        self.id = 500
+        self.guild = guild
+        self.members = []
+        self.overwrites = {}
+
+    def overwrites_for(self, target):
+        return self.overwrites.get(target, discord.PermissionOverwrite())
+
+    async def set_permissions(self, target, overwrite=None, reason=None):
+        self.overwrites[target] = overwrite
+
+
+lg = LockGuild()
+everyone = lg.default_role
+verified = LockRole(5)
+quiet = LockRole(6)
+lg.roles = {5: verified, 6: quiet}
+owner = LockMember(1)
+friend = LockMember(2)
+twink = LockMember(3)
+stranger = LockMember(4)
+lg.members = {1: owner, 2: friend, 3: twink, 4: stranger}
+lvc = LockVC(lg)
+lvc.overwrites = {
+    everyone: discord.PermissionOverwrite(connect=True),
+    verified: discord.PermissionOverwrite(connect=True),
+    quiet: discord.PermissionOverwrite(connect=False),
+    owner: discord.PermissionOverwrite(connect=True),
+    friend: discord.PermissionOverwrite(connect=True),
+    twink: discord.PermissionOverwrite(connect=True),
+}
+lvc.members = [owner, friend, twink, stranger]
+lock_info = {"owner_id": 1, "friends": [2]}
+
+check(
+    "keep owner partner friends",
+    rc._keep_on_lock({"owner_id": 1, "partner_id": 9, "friends": [2, "3"]})
+    == {1, 9, 2, 3},
+)
+
+lock_res = asyncio.run(rc._seal_room(lvc, locked=True, info=lock_info))
+check("lock denies everyone", lvc.overwrites[everyone].connect is False)
+check("lock overrides role allow", lvc.overwrites[verified].connect is False)
+check("lock keeps role deny", lvc.overwrites[quiet].connect is False)
+check("lock keeps owner", lvc.overwrites[owner].connect is True)
+check("lock keeps friend", lvc.overwrites[friend].connect is True)
+check("lock denies member allow", lvc.overwrites[twink].connect is False)
+check(
+    "lock kicks strangers",
+    twink.moved == [None] and stranger.moved == [None],
+    str((twink.moved, stranger.moved)),
+)
+check("lock keeps own inside", owner.moved == [] and friend.moved == [])
+check(
+    "lock remembers what changed",
+    lock_res["saved"] == {"roles": [5], "members": [3]},
+    str(lock_res["saved"]),
+)
+
+lock_info["lock_saved"] = lock_res["saved"]
+unlock_res = asyncio.run(rc._seal_room(lvc, locked=False, info=lock_info))
+check("unlock opens everyone", lvc.overwrites[everyone].connect is None)
+check("unlock restores role allow", lvc.overwrites[verified].connect is True)
+check("unlock restores member allow", lvc.overwrites[twink].connect is True)
+check("unlock keeps old deny", lvc.overwrites[quiet].connect is False)
+check("unlock counts restored", unlock_res["roles"] == 1 and unlock_res["members"] == 1)
+
+lock_src = open("cogs/rooms.py", encoding="utf-8").read()
+check(
+    "lock button uses sealer",
+    "await _seal_room(vc, locked=not currently_locked, info=info)" in lock_src,
+)
+check("lock state persisted", 'entry["locked"] = not currently_locked' in lock_src)
+check("lock saved for unlock", 'entry["lock_saved"] = result["saved"]' in lock_src)
+
 # ── Кик: без мьюта ──────────────────────────────────────────────────────────
 
 src = open("cogs/rooms.py", encoding="utf-8").read()
