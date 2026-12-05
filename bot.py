@@ -87,6 +87,11 @@ async def main():
             log.info("Cog rp загружен")
         except Exception as e:
             log.error("ОШИБКА загрузки cog rp: %s", e)
+        try:
+            await bot.load_extension("cogs.newyear")
+            log.info("Cog newyear загружен")
+        except Exception as e:
+            log.error("ОШИБКА загрузки cog newyear: %s", e)
         await bot.start(_load_token())
 
 
