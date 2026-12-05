@@ -79,6 +79,109 @@ EVIDENCE = (
     "сказал, что это от всех. В списках приюта не было двоих — их забыли.",
 )
 
+EVIDENCE_CAPTIONS = (
+    "Маленькие следы у кладовой",
+    "Обрывок зелёной ткани с блёстками",
+    "Ключ, который вернулся сам",
+    "Мешок вынесли через заднюю дверь",
+    "Подарки нашлись в приюте",
+)
+
+INTERROGATIONS = {
+    "santa": (
+        "Подарки? Я их выдаю, а не ворую. Это, если хочешь знать, моя работа.",
+        "В ночь пропажи я был на площади — репетировал речь. Снегурочка "
+        "подтвердит, она стояла рядом.",
+        "Если кто и шарил в кладовой, так это не я. У меня борода, я в дверь "
+        "тихо не пролезу.",
+    ),
+    "snowmaiden": (
+        "Я весь вечер раздавала снежинки у ёлки. Меня видели десятки людей.",
+        "В кладовую я не заходила. Мне туда незачем — я за настроение отвечаю, "
+        "а не за мешки.",
+        "Хотя... я видела, как кто-то маленький шмыгнул за угол. Думала, "
+        "показалось. Теперь уже не уверена.",
+    ),
+    "gnome": (
+        "Ключ пропал днём. Я искал его весь вечер, а потом нашёл в кармане. "
+        "Сам не понимаю, как он туда попал.",
+        "Кто мог подбросить? Да кто угодно. У меня карман большой, я его "
+        "никогда не застёгиваю.",
+        "Я не хотел говорить... но эльф крутился рядом, когда я открывал "
+        "кладовую. Очень крутился. Я ещё подумал — чего ему надо?",
+    ),
+    "snowman": (
+        "Я стоял на посту. Ночь была тихая, только снег скрипел под ногами.",
+        "Морковка пропала. Это не улика, конечно, но обидно. Я к ней привык.",
+        "Следы были маленькие. Я подумал — показалось. Теперь жалею, что не "
+        "позвал никого.",
+    ),
+    "deer": (
+        "Я вёз сани. Ночью. Это всё, что тебе нужно знать.",
+        "Куда вёз? Не твоё дело. Меня попросили — я сделал. Я не спрашиваю, "
+        "я вожу.",
+        "Ладно. В приют. Но кто просил — не скажу. Не хочу подставлять. "
+        "Сам догадайся.",
+    ),
+    "elf": (
+        "Я не брал! Я вообще... я чинил гирлянду. Всю ночь. Она мигала.",
+        "Ключ? Мне его подбросили. Честно! Я даже не знаю, от чего он. "
+        "Может, это ключ от чего-то другого.",
+        "Хорошо. Я хотел помочь. В списках не было двоих детей. Я не вор. "
+        "Я просто... не знал, как попросить.",
+    ),
+}
+
+DOSSIERS = {
+    "santa": {
+        "who": "Главный по подаркам. Триста лет стажа, ни одного прогула.",
+        "motive": "Никакого. Подарки — его работа, а не добыча.",
+        "alibi": "Площадь, репетиция речи. Подтверждает Снегурочка.",
+        "quote": "«Я их выдаю, а не ворую»",
+    },
+    "snowmaiden": {
+        "who": "Правая рука Деда Мороза. Отвечает за снежинки и настроение.",
+        "motive": "Нет. Ей хватает своей доли славы.",
+        "alibi": "Ёлка на площади, раздача снежинок.",
+        "quote": "«Меня видели десятки людей»",
+    },
+    "gnome": {
+        "who": "Кладовщик. Знает, где что лежит, и молчит об этом.",
+        "motive": "Мешок ему не нужен — у него ключи от всех мешков.",
+        "alibi": "Кладовая, но ключ пропадал днём.",
+        "quote": "«Ключ вернулся сам. В карман»",
+    },
+    "snowman": {
+        "who": "Сторож. Стоит на посту круглосуточно, но тает от внимания.",
+        "motive": "Нет. Он физически не мог унести мешок.",
+        "alibi": "Пост у задней двери. Всё видел, но не поднял тревогу.",
+        "quote": "«Следы были маленькие»",
+    },
+    "deer": {
+        "who": "Транспорт. Возит сани и молчит.",
+        "motive": "Просили — вёз. Мотив не его, а того, кто просил.",
+        "alibi": "Ночной рейс. Куда — не говорит.",
+        "quote": "«Меня попросили»",
+    },
+    "elf": {
+        "who": "Стажёр. Чинит гирлянды и путается в показаниях.",
+        "motive": "Хотел помочь тем, кого забыли. Или что-то скрывает.",
+        "alibi": "Гирлянда. Никто не подтверждает.",
+        "quote": "«Ключ мне подбросили!»",
+    },
+}
+
+SECRET_NOTE = (
+    "Я видел, как эльф выходил из кладовой с мешком. Он плакал и повторял: "
+    "«их же забыли». Не выдавай меня — я и так боюсь."
+)
+
+EPILOGUE = (
+    "Через неделю в приюте был настоящий праздник. Эльф-стажёр не потерял "
+    "работу — Дед Мороз сделал его помощником по забытым спискам. Двоих "
+    "детей вписали первыми. Подарки дошли до всех."
+)
+
 HEARING_LINES = {
     "santa": "Мне ли воровать подарки? Я их сам раздаю. И вообще, весь вечер "
              "я был на площади — спросите любого.",
@@ -162,6 +265,14 @@ def _gcfg(data: dict, guild_id: int) -> dict:
     cfg["posted"].setdefault("evidence", [])
     cfg.setdefault("accused", {})
     return cfg
+
+
+def _mark_active(cfg: dict, user_id: int):
+    """Запомнить, кто участвует в расследовании — из них выберем свидетеля."""
+    active = cfg.setdefault("active", [])
+    uid = str(user_id)
+    if uid not in active:
+        active.append(uid)
 
 
 def accuse(cfg: dict, user_id: int, key: str, now: datetime.datetime | None = None) -> tuple:
@@ -268,7 +379,7 @@ def build_case_embed(now: datetime.datetime | None = None) -> discord.Embed:
     else:
         status = "Собираем улики"
     embed.add_field(name="Статус", value=status, inline=True)
-    embed.set_footer(text=f"сборка {BUILD}")
+    embed.set_footer(text=f"сборка {BUILD} · /допросить · /досье")
     return embed
 
 
@@ -295,6 +406,90 @@ def build_verdict_embed(accused_names: dict, winner_ids: list) -> discord.Embed:
         )
     embed.set_footer(text=f"сборка {BUILD}")
     return embed
+
+
+def next_line(cfg: dict, user_id: int, key: str) -> tuple:
+    """Следующая реплика допроса: (текст, сколько показано, всё ли выжато)."""
+    lines = INTERROGATIONS.get(key)
+    if not lines:
+        return None, 0, True
+    rows = cfg.setdefault("interrogations", {}).setdefault(str(user_id), {})
+    shown = int(rows.get(key) or 0)
+    if shown >= len(lines):
+        return None, shown, True
+    rows[key] = shown + 1
+    return lines[shown], shown + 1, False
+
+
+def build_interrogation_embed(key: str, text: str, shown: int) -> discord.Embed:
+    name, emoji = SUSPECT_BY_KEY[key]
+    embed = discord.Embed(
+        title=f"🔎 Допрос · {emoji} {name}",
+        color=COLOR,
+        description=f"*{text}*",
+    )
+    embed.set_footer(
+        text=f"Показание {shown}/{len(INTERROGATIONS[key])} · сборка {BUILD}"
+    )
+    return embed
+
+
+def build_dossier_embed(key: str) -> discord.Embed:
+    name, emoji = SUSPECT_BY_KEY[key]
+    row = DOSSIERS[key]
+    embed = discord.Embed(
+        title=f"📁 Досье · {emoji} {name}",
+        color=COLOR,
+        description=row["who"],
+    )
+    embed.add_field(name="Мотив", value=row["motive"], inline=False)
+    embed.add_field(name="Алиби", value=row["alibi"], inline=False)
+    embed.add_field(name="Говорит", value=row["quote"], inline=False)
+    embed.set_footer(text=f"сборка {BUILD}")
+    return embed
+
+
+def build_secret_embed() -> discord.Embed:
+    embed = discord.Embed(
+        title="🤫 Тайный свидетель",
+        color=GOLD,
+        description=SECRET_NOTE,
+    )
+    embed.add_field(
+        name="Что делать",
+        value=(
+            "Решай сам: рассказать в канале или придержать. "
+            "Бот не скажет, кому досталась записка."
+        ),
+        inline=False,
+    )
+    embed.set_footer(text="Это сообщение только для тебя")
+    return embed
+
+
+def build_epilogue_embed() -> discord.Embed:
+    return discord.Embed(
+        title="🎁 Эпилог",
+        color=GOLD,
+        description=EPILOGUE,
+    )
+
+
+def build_evidence_poll(day: int) -> discord.Poll:
+    index = EVIDENCE_DAYS.index(day) + 1
+    poll = discord.Poll(
+        question=f"Кто главный подозреваемый? · улика {index}",
+        duration=datetime.timedelta(hours=24),
+    )
+    for _, name, emoji in SUSPECTS:
+        poll.add_answer(text=name, emoji=emoji)
+    return poll
+
+
+def choose_secret(active, exclude=()):
+    """Случайный кандидат на тайного свидетеля или None."""
+    pool = [uid for uid in (active or []) if uid not in set(exclude)]
+    return random.choice(pool) if pool else None
 
 
 def _safe_name(name: str, limit: int = 24) -> str:
@@ -393,6 +588,184 @@ def make_diploma(name: str, date_text: str = "18 декабря 2026") -> io.Byt
     return buffer
 
 
+def _icon_footprints(draw, box):
+    x0, y0, x1, y1 = box
+    for index in range(7):
+        t = index / 6
+        cx = x0 + (x1 - x0) * t
+        cy = y1 - (y1 - y0) * t * 0.82
+        r = 15 - index * 0.9
+        draw.ellipse(
+            [cx - r, cy - r * 1.45, cx + r, cy + r * 1.45],
+            fill=(214, 228, 248),
+        )
+        for toe in (-1, 0, 1):
+            tx = cx + toe * r * 0.62
+            ty = cy - r * 1.75
+            draw.ellipse(
+                [tx - r * 0.26, ty - r * 0.26, tx + r * 0.26, ty + r * 0.26],
+                fill=(214, 228, 248),
+            )
+
+
+def _icon_cloth(draw, box):
+    x0, y0, x1, y1 = box
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    points = [
+        (cx - 135, cy - 35),
+        (cx - 95, cy - 85),
+        (cx - 45, cy - 60),
+        (cx - 5, cy - 100),
+        (cx + 45, cy - 70),
+        (cx + 95, cy - 95),
+        (cx + 135, cy - 45),
+        (cx + 105, cy + 5),
+        (cx + 140, cy + 50),
+        (cx + 95, cy + 80),
+        (cx + 55, cy + 65),
+        (cx + 20, cy + 105),
+        (cx - 25, cy + 80),
+        (cx - 70, cy + 100),
+        (cx - 105, cy + 60),
+        (cx - 130, cy + 15),
+    ]
+    draw.polygon(points, fill=(46, 118, 88), outline=(28, 80, 58))
+    # бахрома по нижнему краю
+    for offset in range(-80, 90, 22):
+        draw.line(
+            [(cx + offset, cy + 78), (cx + offset + 4, cy + 104)],
+            fill=(38, 100, 74),
+            width=3,
+        )
+    rnd = random.Random(7)
+    for _ in range(30):
+        px = rnd.uniform(cx - 100, cx + 100)
+        py = rnd.uniform(cy - 70, cy + 80)
+        r = rnd.uniform(1.5, 3.5)
+        draw.ellipse([px - r, py - r, px + r, py + r], fill=(236, 226, 150))
+
+
+def _icon_key(draw, box):
+    x0, y0, x1, y1 = box
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    draw.ellipse(
+        [cx - 70, cy - 110, cx + 70, cy + 30],
+        outline=(212, 175, 55),
+        width=16,
+    )
+    draw.ellipse([cx - 34, cy - 74, cx + 34, cy - 6], fill=(16, 24, 46))
+    draw.rectangle([cx - 12, cy + 20, cx + 12, cy + 150], fill=(212, 175, 55))
+    draw.rectangle([cx + 12, cy + 100, cx + 78, cy + 122], fill=(212, 175, 55))
+    draw.rectangle([cx + 12, cy + 138, cx + 58, cy + 160], fill=(212, 175, 55))
+
+
+def _icon_sack(draw, box):
+    x0, y0, x1, y1 = box
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    # торчащие углы ткани
+    draw.polygon(
+        [(cx - 52, cy - 118), (cx - 88, cy - 150), (cx - 38, cy - 134)],
+        fill=(96, 64, 40),
+    )
+    draw.polygon(
+        [(cx + 52, cy - 118), (cx + 88, cy - 150), (cx + 38, cy - 134)],
+        fill=(96, 64, 40),
+    )
+    # тело и шея
+    draw.ellipse([cx - 128, cy - 58, cx + 128, cy + 140], fill=(122, 82, 52))
+    draw.polygon(
+        [(cx - 58, cy - 52), (cx - 46, cy - 122), (cx + 46, cy - 122), (cx + 58, cy - 52)],
+        fill=(108, 72, 46),
+    )
+    # верёвка и узел
+    draw.line([(cx - 62, cy - 112), (cx + 62, cy - 112)], fill=(212, 175, 55), width=9)
+    draw.ellipse([cx - 14, cy - 130, cx + 14, cy - 102], fill=(212, 175, 55))
+    draw.line([(cx, cy - 102), (cx - 18, cy - 74)], fill=(212, 175, 55), width=5)
+    draw.line([(cx, cy - 102), (cx + 18, cy - 74)], fill=(212, 175, 55), width=5)
+    rnd = random.Random(3)
+    for _ in range(9):
+        px = rnd.uniform(cx - 95, cx + 95)
+        py = rnd.uniform(cy - 30, cy + 105)
+        r = rnd.uniform(4, 7)
+        draw.ellipse([px - r, py - r, px + r, py + r], fill=(240, 230, 190))
+
+
+def _icon_shelter(draw, box):
+    x0, y0, x1, y1 = box
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    draw.rectangle([cx - 115, cy - 40, cx + 115, cy + 120], fill=(96, 64, 46))
+    draw.polygon(
+        [(cx - 145, cy - 30), (cx, cy - 140), (cx + 145, cy - 30)],
+        fill=(150, 62, 62),
+    )
+    draw.polygon(
+        [(cx - 145, cy - 30), (cx - 110, cy - 52), (cx, cy - 150), (cx + 110, cy - 52), (cx + 145, cy - 30), (cx + 120, cy - 24), (cx, cy - 128), (cx - 120, cy - 24)],
+        fill=(236, 244, 255),
+    )
+    draw.rectangle([cx - 32, cy + 35, cx + 32, cy + 120], fill=(64, 42, 30))
+    draw.rectangle([cx - 95, cy - 5, cx - 45, cy + 40], fill=(240, 220, 140))
+    draw.rectangle([cx + 45, cy - 5, cx + 95, cy + 40], fill=(240, 220, 140))
+    draw.line([(cx - 70, cy - 5), (cx - 70, cy + 40)], fill=(96, 64, 46), width=3)
+    draw.line([(cx + 70, cy - 5), (cx + 70, cy + 40)], fill=(96, 64, 46), width=3)
+
+
+EVIDENCE_ICONS = (
+    _icon_footprints,
+    _icon_cloth,
+    _icon_key,
+    _icon_sack,
+    _icon_shelter,
+)
+
+
+def make_evidence_image(day: int) -> io.BytesIO:
+    """Иллюстрация к улике: тёмная открытка с иконкой и подписью."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    index = EVIDENCE_DAYS.index(day) + 1
+    width, height = 900, 520
+    image = Image.new("RGB", (width, height), (10, 16, 34))
+    draw = ImageDraw.Draw(image)
+
+    for y in range(height):
+        t = y / height
+        draw.line(
+            [(0, y), (width, y)],
+            fill=(int(10 + 12 * t), int(16 + 20 * t), int(34 + 38 * t)),
+        )
+
+    draw.rectangle([16, 16, width - 16, height - 16], outline=(212, 175, 55), width=2)
+
+    rnd = random.Random(90 + index)
+    for _ in range(38):
+        x = rnd.uniform(34, width - 34)
+        y = rnd.uniform(34, height - 34)
+        _snowflake(draw, x, y, rnd.uniform(2.0, 5.0), (58, 74, 110))
+
+    title_font = ImageFont.truetype(FONT_BOLD, 40)
+    small_font = ImageFont.truetype(FONT_REGULAR, 19)
+    body_font = ImageFont.truetype(FONT_REGULAR, 23)
+
+    _text_at(draw, width / 2, 62, f"УЛИКА {index}", title_font, (212, 175, 55))
+    _text_at(
+        draw,
+        width / 2,
+        100,
+        f"дело о пропавших подарках · {_fmt_dt(day, EVIDENCE_HOUR)}",
+        small_font,
+        (170, 185, 210),
+    )
+
+    EVIDENCE_ICONS[index - 1](draw, (220, 140, 680, 390))
+
+    _text_at(draw, width / 2, 466, EVIDENCE_CAPTIONS[index - 1], body_font, (232, 238, 250))
+
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG", optimize=True)
+    buffer.seek(0)
+    return buffer
+
+
 class AccuseButton(discord.ui.Button):
     def __init__(self, cog: "Quest", guild_id: int, key: str, name: str, emoji: str, row: int):
         super().__init__(
@@ -454,7 +827,60 @@ class Quest(commands.Cog):
     @app_commands.guild_only()
     @app_commands.checks.cooldown(1, 10.0, key=lambda i: (i.guild_id, i.user.id))
     async def case(self, interaction: discord.Interaction):
+        async with self._lock:
+            data = _all()
+            cfg = _gcfg(data, interaction.guild_id)
+            _mark_active(cfg, interaction.user.id)
+            save(QUEST_FILE, data)
         await interaction.response.send_message(embed=build_case_embed(), ephemeral=True)
+
+    @app_commands.command(name="допросить", description="Допросить подозреваемого 🔎")
+    @app_commands.guild_only()
+    @app_commands.describe(suspect="Кого допрашиваем")
+    @app_commands.choices(
+        suspect=[
+            app_commands.Choice(name=f"{emoji} {name}", value=key)
+            for key, name, emoji in SUSPECTS
+        ]
+    )
+    @app_commands.checks.cooldown(1, 5.0, key=lambda i: (i.guild_id, i.user.id))
+    async def interrogate(self, interaction: discord.Interaction, suspect: app_commands.Choice[str]):
+        async with self._lock:
+            data = _all()
+            cfg = _gcfg(data, interaction.guild_id)
+            _mark_active(cfg, interaction.user.id)
+            text, shown, done = next_line(cfg, interaction.user.id, suspect.value)
+            save(QUEST_FILE, data)
+        if text is None:
+            name = SUSPECT_BY_KEY[suspect.value][0]
+            await interaction.response.send_message(
+                f"{name} больше ничего не скажет. Пока что.", ephemeral=True
+            )
+            return
+        await interaction.response.send_message(
+            embed=build_interrogation_embed(suspect.value, text, shown),
+            ephemeral=True,
+        )
+
+    @app_commands.command(name="досье", description="Профиль подозреваемого 📁")
+    @app_commands.guild_only()
+    @app_commands.describe(suspect="Чьё досье открыть")
+    @app_commands.choices(
+        suspect=[
+            app_commands.Choice(name=f"{emoji} {name}", value=key)
+            for key, name, emoji in SUSPECTS
+        ]
+    )
+    @app_commands.checks.cooldown(1, 5.0, key=lambda i: (i.guild_id, i.user.id))
+    async def dossier(self, interaction: discord.Interaction, suspect: app_commands.Choice[str]):
+        async with self._lock:
+            data = _all()
+            cfg = _gcfg(data, interaction.guild_id)
+            _mark_active(cfg, interaction.user.id)
+            save(QUEST_FILE, data)
+        await interaction.response.send_message(
+            embed=build_dossier_embed(suspect.value), ephemeral=True
+        )
 
     @app_commands.command(name="обвинить", description="Назвать того, кто украл подарки ⚖️")
     @app_commands.guild_only()
@@ -476,9 +902,9 @@ class Quest(commands.Cog):
         async with self._lock:
             data = _all()
             cfg = _gcfg(data, interaction.guild_id)
+            _mark_active(cfg, interaction.user.id)
             ok, message = accuse(cfg, interaction.user.id, key)
-            if ok:
-                save(QUEST_FILE, data)
+            save(QUEST_FILE, data)
         await interaction.response.send_message(message, ephemeral=True)
 
     # ── Настройка ────────────────────────────────────────────────────────────
@@ -555,6 +981,7 @@ class Quest(commands.Cog):
                 if channel is None:
                     continue
                 await self._publish_evidence(data, guild, cfg, channel, now)
+                await self._maybe_secret(data, guild, cfg, channel, now)
                 await self._publish_hearing(data, guild, cfg, channel, now)
                 await self._open_vote(data, guild, cfg, channel, now)
                 await self._publish_results(data, guild, cfg, channel, now)
@@ -575,13 +1002,43 @@ class Quest(commands.Cog):
             embed = build_evidence_embed(day)
             if late:
                 embed.set_footer(text=f"Запоздалая запись · сборка {BUILD}")
+            filename = f"evidence_{day}.png"
+            embed.set_image(url=f"attachment://{filename}")
             try:
-                await channel.send(embed=embed)
+                await channel.send(
+                    embed=embed,
+                    file=discord.File(make_evidence_image(day), filename=filename),
+                )
             except discord.HTTPException:
                 log.exception("Не смог опубликовать улику %s", day)
                 continue
+            try:
+                await channel.send(poll=build_evidence_poll(day))
+            except discord.HTTPException:
+                log.exception("Не смог опубликовать опрос по улике %s", day)
             posted.append(day)
             save(QUEST_FILE, data)
+
+    async def _maybe_secret(self, data, guild, cfg, channel, now):
+        """За час до заседания один активный участник получает тайную записку."""
+        if now < _dt(HEARING_DAY, 17) or (cfg.get("secret") or {}).get("sent"):
+            return
+        cfg["secret"] = {"sent": True, "user_id": None}
+        save(QUEST_FILE, data)
+
+        active = list(cfg.get("active") or [])
+        random.shuffle(active)
+        for uid in active[:8]:
+            member = guild.get_member(int(uid))
+            if member is None or member.bot:
+                continue
+            try:
+                await member.send(embed=build_secret_embed())
+            except discord.HTTPException:
+                continue
+            cfg["secret"]["user_id"] = uid
+            save(QUEST_FILE, data)
+            return
 
     async def _publish_hearing(self, data, guild, cfg, channel, now):
         if not (_dt(HEARING_DAY, HEARING_HOUR) <= now < _dt(HEARING_DAY, VOTE_HOUR)):
@@ -656,6 +1113,7 @@ class Quest(commands.Cog):
         embed = build_verdict_embed(names, [uid for uid in win_ids if uid in names])
         try:
             await channel.send(embed=embed)
+            await channel.send(embed=build_epilogue_embed())
         except discord.HTTPException:
             log.exception("Не смог опубликовать итоги")
 

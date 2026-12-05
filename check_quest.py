@@ -149,6 +149,62 @@ check("safe name strips emoji", q._safe_name("Маша 🎄") == "Маша")
 check("safe name fallback", q._safe_name("🎄🎄") == "Детектив")
 check("safe name limit", len(q._safe_name("я" * 60)) == 24)
 
+# ── Допросы и досье ──────────────────────────────────────────────────────────
+
+check("interrogations for all", all(key in q.INTERROGATIONS for key in keys))
+check("three lines each", all(len(q.INTERROGATIONS[key]) == 3 for key in keys))
+check("lines non-empty", all(all(line.strip() for line in q.INTERROGATIONS[key]) for key in keys))
+
+icfg = {"interrogations": {}}
+line1, shown1, done1 = q.next_line(icfg, 5, "elf")
+check("interrogation first", line1 == q.INTERROGATIONS["elf"][0] and shown1 == 1 and done1 is False)
+line2, shown2, _ = q.next_line(icfg, 5, "elf")
+line3, shown3, _ = q.next_line(icfg, 5, "elf")
+line4, shown4, done4 = q.next_line(icfg, 5, "elf")
+check("interrogation second", line2 == q.INTERROGATIONS["elf"][1] and shown2 == 2)
+check("interrogation third", line3 == q.INTERROGATIONS["elf"][2] and shown3 == 3)
+check("interrogation done", line4 is None and done4 is True and shown4 == 3)
+check("interrogation per user", q.next_line(icfg, 6, "elf")[0] == q.INTERROGATIONS["elf"][0])
+check("interrogation unknown", q.next_line(icfg, 5, "nobody")[0] is None)
+
+check("dossiers for all", all(key in q.DOSSIERS for key in keys))
+for key in keys:
+    row = q.DOSSIERS[key]
+    check(f"dossier fields {key}", all(row.get(field) for field in ("who", "motive", "alibi", "quote")))
+    check(f"dossier embed {key}", len(q.build_dossier_embed(key).fields) == 3)
+
+int_embed = q.build_interrogation_embed("elf", q.INTERROGATIONS["elf"][0], 1)
+check("interrogation title", "Допрос" in int_embed.title)
+check("interrogation footer", "1/3" in (int_embed.footer.text or ""))
+
+# ── Опросы, свидетель, эпилог ────────────────────────────────────────────────
+
+poll = q.build_evidence_poll(13)
+check("poll question", "улика 1" in poll.question, poll.question)
+check("poll six answers", len(poll.answers) == 6, str(len(poll.answers)))
+check("poll duration", poll.duration == datetime.timedelta(hours=24))
+
+check("secret empty", q.choose_secret([]) is None)
+check("secret picks", q.choose_secret(["1", "2"]) in {"1", "2"})
+check("secret excludes", q.choose_secret(["1"], exclude=["1"]) is None)
+check("secret embed", "Тайный свидетель" in q.build_secret_embed().title)
+check("secret text", q.SECRET_NOTE in q.build_secret_embed().description)
+
+epilogue = q.build_epilogue_embed()
+check("epilogue title", "Эпилог" in epilogue.title)
+check("epilogue text", q.EPILOGUE in epilogue.description)
+
+# ── Картинки улик ────────────────────────────────────────────────────────────
+
+for day in q.EVIDENCE_DAYS:
+    raw = q.make_evidence_image(day).getvalue()
+    ok = raw[:8] == b"\x89PNG\r\n\x1a\n" and len(raw) > 8_000
+    check(f"evidence image {day}", ok, str(len(raw)))
+    if ok:
+        check(f"evidence dims {day}", Image.open(io.BytesIO(raw)).size == (900, 520))
+
+check("five captions", len(q.EVIDENCE_CAPTIONS) == len(q.EVIDENCE) == 5)
+
 # ── Кнопки ───────────────────────────────────────────────────────────────────
 
 view = q.AccuseView(None, 4242)
@@ -173,7 +229,17 @@ async def load_cog():
 
 bot = asyncio.run(load_cog())
 names = {c.name for c in bot.tree.get_commands()}
-check("commands load", {"дело", "обвинить", "setup_quest"} <= names, str(sorted(names)))
+check(
+    "commands load",
+    {"дело", "обвинить", "setup_quest", "допросить", "досье"} <= names,
+    str(sorted(names)),
+)
+
+for cmd_name in ("допросить", "досье"):
+    cmd_obj = bot.tree.get_command(cmd_name)
+    param = next((p for p in cmd_obj.parameters if p.name == "suspect"), None)
+    check(f"{cmd_name} choices", param is not None and len(param.choices or []) == 6)
+    check(f"{cmd_name} required", param is not None and param.required is True)
 
 accuse_cmd = bot.tree.get_command("обвинить")
 param = next((p for p in accuse_cmd.parameters if p.name == "suspect"), None)
