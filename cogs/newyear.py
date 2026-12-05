@@ -16,6 +16,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from storage import load, save
+from treats import TREAT_ORDER, TREATS
 from version import BUILD
 
 log = logging.getLogger(__name__)
@@ -32,17 +33,6 @@ ROLE_PRIZES = [
     ("❄️ Снежинка", 0x85C1E9),
     ("🎁 Подарок", 0xE74C3C),
     ("☃️ Снеговик", 0xFFFFFF),
-]
-
-TEXT_PRIZES = [
-    "Тёплый какао с маршмеллоу ☕",
-    "Мандаринка с ветки 🍊",
-    "Снежок в лицо ❄️",
-    "Печенька в форме ёлочки 🍪",
-    "Плед и сериал 📺",
-    "Пять минут тишины 🕯️",
-    "Кусочек оливье 🥗",
-    "Бенгальский огонь ✨",
 ]
 
 STAR_PRIZE = ("🌟 Звезда бала", 0xFFD700)
@@ -63,6 +53,11 @@ def countdown_days(now: datetime.datetime) -> int:
     return max(0, (target.date() - now.date()).days)
 
 
+def _text_days_before(day: int) -> int:
+    """Сколько текстовых окон выпало с 1-го по этот день (роли не считаем)."""
+    return day - day // 4
+
+
 def prize_for_day(day: int) -> dict:
     """Приз за окно. Детерминированно — честно и тестируемо."""
     if day == 31:
@@ -71,7 +66,8 @@ def prize_for_day(day: int) -> dict:
     if day % 4 == 0:
         name, color = ROLE_PRIZES[(day // 4 - 1) % len(ROLE_PRIZES)]
         return {"kind": "role", "name": name, "color": color}
-    return {"kind": "text", "text": TEXT_PRIZES[(day - 1) % len(TEXT_PRIZES)]}
+    key = TREAT_ORDER[(_text_days_before(day) - 1) % len(TREAT_ORDER)]
+    return {"kind": "text", "treat": key, "text": TREATS[key]["text"]}
 
 
 def _all() -> dict:
@@ -98,6 +94,41 @@ def _claims(data: dict, guild_id: int, year: int) -> dict:
         c["users"] = {}
     c.setdefault("users", {})
     return c
+
+
+def in_season(now: datetime.datetime | None = None) -> bool:
+    """Новогоднее меню живёт с 1 декабря по 14 января включительно."""
+    now = now or _now()
+    return now.month == 12 or (now.month == 1 and now.day <= 14)
+
+
+def season_year(now: datetime.datetime | None = None) -> int:
+    """Год адвента: в январе это ещё прошлый декабрь."""
+    now = now or _now()
+    return now.year if now.month == 12 else now.year - 1
+
+
+def treats_from_days(days) -> set:
+    """Какие угощения открыты по списку дней календаря."""
+    result = set()
+    for day in days or []:
+        if isinstance(day, int) and 1 <= day <= 31:
+            prize = prize_for_day(day)
+            if prize.get("kind") == "text":
+                result.add(prize["treat"])
+    return result
+
+
+def user_treats(guild_id: int, user_id: int, now: datetime.datetime | None = None) -> set:
+    """Угощения, открытые человеком в текущем сезоне. Пусто — меню закрыто."""
+    now = now or _now()
+    if not in_season(now):
+        return set()
+    data = _all()
+    claims = data["claims"].get(str(guild_id)) or {}
+    if int(claims.get("year") or 0) != season_year(now):
+        return set()
+    return treats_from_days((claims.get("users") or {}).get(str(user_id)) or [])
 
 
 class NewYear(commands.Cog):
@@ -170,7 +201,11 @@ class NewYear(commands.Cog):
                         log.exception("Не смог выдать роль приза %s", prize["name"])
                 text = f"Окно **{day}** открыто! Приз: {prize['name']} 🎉"
             else:
-                text = f"Окно **{day}** открыто! Приз: {prize['text']}"
+                label = TREATS[prize["treat"]]["label"]
+                text = (
+                    f"Окно **{day}** открыто! Приз: {prize['text']}\n\n"
+                    f"Теперь это можно подарить: `/угостить @ник` → «{label}»"
+                )
 
             done.add(day)
             claims["users"][uid] = sorted(done)

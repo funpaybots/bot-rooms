@@ -24,6 +24,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from storage import load, save
+from treats import TREAT_ORDER, TREATS
 
 log = logging.getLogger(__name__)
 
@@ -209,6 +210,15 @@ ACTIONS = {
     ),
 }
 
+# Новогодние угощения для /угостить чем:… — порядок и названия из treats.py.
+TREAT_CHOICES = [
+    app_commands.Choice(
+        name=f"{TREATS[key]['emoji']} {TREATS[key]['label']}",
+        value=key,
+    )
+    for key in TREAT_ORDER
+]
+
 # Строчки для супругов: комплимент второй половинке с упоминанием @.
 # {a} — имя того, кто действует, {b} — упоминание того, на кого направлено.
 SPOUSE_LINES = (
@@ -363,12 +373,44 @@ def build_embed(
     return embed, filename
 
 
-def build_mutual_embed(action: str, base_description: str, actor_mention: str, target_mention: str):
+def build_treat_embed(
+    treat: str,
+    actor_name: str,
+    target_name: str,
+    *,
+    spouse: bool = False,
+    actor_mention: str = "",
+    target_mention: str = "",
+) -> tuple:
+    """Эмбед новогоднего угощения: (embed, имя файла, эндпоинт API)."""
+    data = TREATS[treat]
+    a = actor_mention or actor_name
+    b = target_mention or target_name
+    text = random.choice(data["lines"]).format(a=a, b=b)
+    embed = discord.Embed(
+        title=data["title"],
+        description=text,
+        color=HEART_COLOR if spouse else data["color"],
+    )
+    if spouse:
+        embed.description += "\n\n" + random.choice(SPOUSE_LINES).format(a=a, b=b)
+    embed.set_footer(text="❤️ Roet Deluxe")
+    return embed, f"{data['gif']}.gif", data["endpoint"]
+
+
+def build_mutual_embed(
+    action: str,
+    base_description: str,
+    actor_mention: str,
+    target_mention: str,
+    *,
+    title: str | None = None,
+):
     """Ответ «взаимно»: тот же эмбед + строчка про ответное действие."""
     verb = REPLY_VERBS.get(action, "отвечает взаимностью")
     line = f"💞 {target_mention} {verb} {actor_mention} в ответ"
     embed = discord.Embed(
-        title=ACTIONS[action][2],
+        title=title or ACTIONS[action][2],
         description=f"{base_description}\n\n{line}",
         color=HEART_COLOR,
     )
@@ -379,11 +421,12 @@ def build_mutual_embed(action: str, base_description: str, actor_mention: str, t
 class ReplyView(discord.ui.View):
     """Кнопка «Ответить взаимностью» — нажать может только получатель."""
 
-    def __init__(self, action: str, actor, target):
+    def __init__(self, action: str, actor, target, *, title: str | None = None):
         super().__init__(timeout=None)  # живёт, пока живо сообщение
         self.action = action
         self.actor = actor
         self.target = target
+        self.title = title
 
     @discord.ui.button(label="Ответить взаимностью", style=discord.ButtonStyle.primary, emoji="💞")
     async def reply(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -401,6 +444,7 @@ class ReplyView(discord.ui.View):
             old.description or "",
             self.actor.mention,
             self.target.mention,
+            title=self.title,
         )
         if old.image and old.image.url:
             embed.set_image(url=old.image.url)
@@ -424,8 +468,11 @@ def parse_nekos_payload(data) -> str:
 
 
 async def fetch_image_url(action: str) -> str:
-    """Ссылка на гифку из nekos.best. Пустая строка — не достали, живём без картинки."""
-    endpoint = ACTIONS[action][1]
+    """Ссылка на гифку из nekos.best. Пустая строка — не достали, живём без картинки.
+
+    Принимает и ключ действия («угостить»), и готовый эндпоинт («feed»).
+    """
+    endpoint = ACTIONS[action][1] if action in ACTIONS else action
     url = NEKOS_API.format(endpoint=endpoint)
     try:
         timeout = aiohttp.ClientTimeout(total=4)
@@ -437,6 +484,19 @@ async def fetch_image_url(action: str) -> str:
     except (aiohttp.ClientError, TimeoutError, ValueError):
         return ""
     return parse_nekos_payload(data)
+
+
+def unlocked_treats(guild_id: int, user_id: int) -> set:
+    """Что человек открыл в адвенте в этом сезоне. Ошибка — пусто, РП не падает."""
+    if guild_id is None:
+        return set()
+    try:
+        from cogs import newyear
+
+        return newyear.user_treats(guild_id, user_id)
+    except Exception:  # noqa: BLE001 - угощения не должны ломать обычные РП
+        log.exception("Не смог проверить новогодние угощения")
+        return set()
 
 
 class RP(commands.Cog):
@@ -475,7 +535,14 @@ class RP(commands.Cog):
             return False
         return bool(partner and partner.id == b_id)
 
-    async def _run(self, interaction: discord.Interaction, action: str, target: discord.Member):
+    async def _run(
+        self,
+        interaction: discord.Interaction,
+        action: str,
+        target: discord.Member,
+        *,
+        treat: str | None = None,
+    ):
         if interaction.guild_id is not None and interaction.channel_id is not None:
             if is_disabled(interaction.guild_id, interaction.channel_id):
                 await interaction.response.send_message(
@@ -490,25 +557,54 @@ class RP(commands.Cog):
             await interaction.response.send_message(random.choice(SELF_LINES), ephemeral=True)
             return
 
+        treat_data = None
+        if treat is not None:
+            treat_data = TREATS.get(treat)
+            if treat_data is None:
+                await interaction.response.send_message(
+                    "Такого угощения нет — выбери из списка.", ephemeral=True
+                )
+                return
+            if interaction.guild_id is None or treat not in unlocked_treats(
+                interaction.guild_id, interaction.user.id
+            ):
+                await interaction.response.send_message(
+                    "Это угощение ещё не выпало — открой его окно в `/advent`.",
+                    ephemeral=True,
+                )
+                return
+
         if not await self._rate_ok(interaction):
             return
 
         spouse = self._is_spouse(interaction.guild, interaction.user.id, target.id)
-        embed, filename = build_embed(
-            action,
-            interaction.user.display_name,
-            target.display_name,
-            spouse=spouse,
-            actor_mention=interaction.user.mention,
-            target_mention=target.mention,
-        )
+        if treat_data is not None:
+            embed, filename, endpoint = build_treat_embed(
+                treat,
+                interaction.user.display_name,
+                target.display_name,
+                spouse=spouse,
+                actor_mention=interaction.user.mention,
+                target_mention=target.mention,
+            )
+            # Кнопка «взаимно» отвечает тем же угощением и его же заголовком.
+            view = ReplyView(action, interaction.user, target, title=treat_data["title"])
+        else:
+            embed, filename = build_embed(
+                action,
+                interaction.user.display_name,
+                target.display_name,
+                spouse=spouse,
+                actor_mention=interaction.user.mention,
+                target_mention=target.mention,
+            )
+            endpoint = ACTIONS[action][1]
+            # Кнопка ответа — только для обычного (не эфемерного) сообщения.
+            view = ReplyView(action, interaction.user, target)
         # Пингуем только участников действия, — никаких @everyone и ролей.
         mentions = discord.AllowedMentions(
             users=[interaction.user, target], everyone=False
         )
-
-        # Кнопка ответа — только для обычного (не эфемерного) сообщения.
-        view = ReplyView(action, interaction.user, target)
 
         path = find_local_image(filename, pair_suffix(interaction.user, target))
         if path:
@@ -523,7 +619,7 @@ class RP(commands.Cog):
             )
             return
 
-        link = await fetch_image_url(action)
+        link = await fetch_image_url(endpoint)
         if link:
             embed.set_image(url=link)
         await interaction.response.send_message(
@@ -576,11 +672,28 @@ class RP(commands.Cog):
     async def cuddle(self, interaction: discord.Interaction, user: discord.Member):
         await self._run(interaction, "приобнять", user)
 
-    @app_commands.command(name="угостить", description="Угостить кого-то вкусным 🍰")
-    @app_commands.describe(user="Кого угостить")
+    @app_commands.command(
+        name="угостить",
+        description="Угостить кого-то вкусным 🍰 или новогодним призом из /advent",
+    )
+    @app_commands.describe(
+        user="Кого угостить",
+        treat="Новогоднее угощение, открытое в /advent",
+    )
+    @app_commands.choices(treat=TREAT_CHOICES)
     @app_commands.checks.cooldown(1, 3.0, key=lambda i: (i.guild_id, i.user.id))
-    async def feed(self, interaction: discord.Interaction, user: discord.Member):
-        await self._run(interaction, "угостить", user)
+    async def feed(
+        self,
+        interaction: discord.Interaction,
+        user: discord.Member,
+        treat: app_commands.Choice[str] = None,
+    ):
+        await self._run(
+            interaction,
+            "угостить",
+            user,
+            treat=treat.value if treat is not None else None,
+        )
 
     @app_commands.command(name="помахать", description="Помахать кому-то рукой 👋")
     @app_commands.describe(user="Кому помахать")

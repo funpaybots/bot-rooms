@@ -38,6 +38,21 @@ for key, (filename, endpoint, title, color, variants) in rp.ACTIONS.items():
     check(f"placeholders {key}", all("{a}" in v and "{b}" in v for v in variants))
     check(f"title {key}", bool(title))
 
+# ── новогодние угощения ──────────────────────────────────────────────────────
+
+check("treat choices", [c.value for c in rp.TREAT_CHOICES] == rp.TREAT_ORDER)
+for key in rp.TREAT_ORDER:
+    t = rp.TREATS[key]
+    check(f"treat title {key}", bool(t["title"]))
+    check(f"treat text {key}", bool(t["text"]))
+    check(f"treat gif {key}", bool(t["gif"]) and " " not in t["gif"])
+    check(f"treat endpoint {key}", bool(t["endpoint"]) and " " not in t["endpoint"])
+    check(f"treat lines {key}", len(t["lines"]) >= 2)
+    check(
+        f"treat placeholders {key}",
+        all("{a}" in v and "{b}" in v for v in t["lines"]),
+    )
+
 # ── сборка эмбеда ─────────────────────────────────────────────────────────────
 
 embed, filename = rp.build_embed("обнять", "Маша", "Петя")
@@ -103,6 +118,28 @@ check("mutual title", mutual.title == rp.ACTIONS["обнять"][2])
 
 mutual_kick = rp.build_mutual_embed("пнуть", "текст", "<@1>", "<@2>")
 check("mutual kick verb", "пинает" in mutual_kick.description)
+
+# ── эмбед угощения ───────────────────────────────────────────────────────────
+
+te, te_file, te_ep = rp.build_treat_embed(
+    "cocoa", "Маша", "Петя", actor_mention="<@1>", target_mention="<@2>"
+)
+check("treat embed title", te.title == rp.TREATS["cocoa"]["title"])
+check("treat embed mentions", "<@1>" in te.description and "<@2>" in te.description)
+check(
+    "treat embed no placeholders",
+    "{a}" not in te.description and "{b}" not in te.description,
+)
+check("treat embed file", te_file == "cocoa.gif")
+check("treat embed endpoint", te_ep == "feed")
+te_sp, _, _ = rp.build_treat_embed(
+    "plaid", "Маша", "Петя", spouse=True, target_mention="<@2>"
+)
+check("treat spouse pink", te_sp.color.value == rp.HEART_COLOR)
+check("treat spouse line", "💞" in te_sp.description or "❤️" in te_sp.description)
+
+mutual_treat = rp.build_mutual_embed("угостить", "текст", "<@1>", "<@2>", title="☕ Какао")
+check("mutual custom title", mutual_treat.title == "☕ Какао")
 
 # ── каналы, где РП выключены ─────────────────────────────────────────────────
 
@@ -300,6 +337,37 @@ check("no api auto-delete", sent3.get("delete_after") == rp.DELETE_AFTER)
 
 rp.fetch_image_url = orig_fetch
 
+# ── новогодние угощения в /угостить ─────────────────────────────────────────
+
+orig_unlocked = rp.unlocked_treats
+rp.unlocked_treats = lambda g, u: set()
+itx_locked = _FakeInteraction()
+asyncio.run(fake._run(itx_locked, "угостить", _FakeMember(), treat="cocoa"))
+check(
+    "locked treat refused",
+    itx_locked.response.calls and itx_locked.response.calls[0].get("ephemeral") is True,
+)
+
+rp.unlocked_treats = lambda g, u: {"cocoa"}
+rp.fetch_image_url = _fake_api
+itx_treat = _FakeInteraction()
+asyncio.run(fake._run(itx_treat, "угостить", _FakeMember(), treat="cocoa"))
+sent_treat = itx_treat.response.calls[0]
+check("treat sent", sent_treat["embed"].title == rp.TREATS["cocoa"]["title"])
+check(
+    "treat mentions both",
+    "<@1>" in sent_treat["embed"].description
+    and "<@2>" in sent_treat["embed"].description,
+)
+check(
+    "treat api image",
+    sent_treat["embed"].image.url == "https://nekos.best/api/v2/pat/xyz.gif",
+)
+check("treat auto-delete", sent_treat.get("delete_after") == rp.DELETE_AFTER)
+check("treat has reply view", isinstance(sent_treat.get("view"), rp.ReplyView))
+rp.fetch_image_url = orig_fetch
+rp.unlocked_treats = orig_unlocked
+
 # Общий тормоз: два РП-действия подряд одним человеком
 rp.GLOBAL_COOLDOWN = 10.0
 fake._last_use.clear()
@@ -391,6 +459,14 @@ bt = asyncio.run(load_cog())
 names = {c.name for c in bt.tree.get_commands()}
 check("commands registered", EXPECTED <= names, str(sorted(names)))
 check("toggle commands registered", names - EXPECTED == {"рп-вкл", "рп-выкл"}, str(sorted(names - EXPECTED)))
+feed_cmd = bt.tree.get_command("угостить")
+treat_param = next((p for p in feed_cmd.parameters if p.name == "treat"), None)
+check(
+    "feed has treat param",
+    treat_param is not None
+    and treat_param.required is False
+    and len(treat_param.choices or []) == len(rp.TREAT_ORDER),
+)
 toggles = {c.name: c for c in bt.tree.get_commands() if c.name in ("рп-вкл", "рп-выкл")}
 check(
     "toggles need manage_channels",
