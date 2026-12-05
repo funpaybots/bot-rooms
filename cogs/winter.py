@@ -193,11 +193,14 @@ def _rp_disabled(guild_id: int, channel_id: int) -> bool:
         return False
 
 
-def _snow_image(actor, target) -> str:
+def _snow_image(actor, target, hit: bool = True) -> str:
+    """Гифка под исход: попадание — полный клип, промах — только бросок."""
     try:
         from cogs import rp
 
-        return rp.find_local_image("snowball.gif", rp.pair_suffix(actor, target))
+        suffix = rp.pair_suffix(actor, target)
+        name = "snowball.gif" if hit else "snowball_miss.gif"
+        return rp.find_local_image(name, suffix)
     except Exception:  # noqa: BLE001
         return ""
 
@@ -368,7 +371,7 @@ class Winter(commands.Cog):
         )
         view = SnowReplyView(self, interaction.user, target)
 
-        path = _snow_image(interaction.user, target)
+        path = _snow_image(interaction.user, target, hit)
         if path:
             name = os.path.basename(path)
             embed.set_image(url=f"attachment://{name}")

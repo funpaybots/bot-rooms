@@ -132,11 +132,27 @@ w._rp_disabled = lambda g, c: False
 
 check("snowball gif bundled", os.path.isfile(os.path.join(BASE, "assets", "rp", "snowball.gif")))
 check(
-    "snowball gif found",
-    w._snow_image(_FakeMember(), _FakeMember()).endswith("snowball.gif"),
+    "snowball miss gif bundled",
+    os.path.isfile(os.path.join(BASE, "assets", "rp", "snowball_miss.gif")),
+)
+check(
+    "snowball hit gif found",
+    w._snow_image(_FakeMember(), _FakeMember(), True).endswith("snowball.gif"),
+)
+check(
+    "snowball miss gif found",
+    w._snow_image(_FakeMember(), _FakeMember(), False).endswith("snowball_miss.gif"),
 )
 
-w._snow_image = lambda a, t: ""
+image_calls = []
+
+
+def _record_image(actor, target, hit=True):
+    image_calls.append(hit)
+    return ""
+
+
+w._snow_image = _record_image
 
 fake = w.Winter(None)
 
@@ -163,6 +179,7 @@ check(
 snow_data = w._snow(w._all(), 4242, 2026)
 check("snow hit counted", w.top_snow(snow_data) == [("1", 1)], str(w.top_snow(snow_data)))
 check("snow received counted", snow_data["received"].get("2") == 1)
+check("hit gif chosen", image_calls and image_calls[-1] is True, str(image_calls))
 
 # Кулдаун
 itx_cd = _FakeInteraction()
@@ -181,6 +198,7 @@ _run_throw(itx_miss, _FakeMember(uid=5))
 check("snow miss sent", "Снежок" in itx_miss.response.calls[0]["embed"].title)
 snow_data = w._snow(w._all(), 4242, 2026)
 check("snow miss not counted", snow_data["given"].get("4") is None)
+check("miss gif chosen", image_calls and image_calls[-1] is False, str(image_calls))
 
 # Себя и бота — отказ
 fake._snow_cd.clear()
