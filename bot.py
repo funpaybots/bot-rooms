@@ -97,6 +97,11 @@ async def main():
             log.info("Cog winter загружен")
         except Exception as e:
             log.error("ОШИБКА загрузки cog winter: %s", e)
+        try:
+            await bot.load_extension("cogs.teaser")
+            log.info("Cog teaser загружен")
+        except Exception as e:
+            log.error("ОШИБКА загрузки cog teaser: %s", e)
         await bot.start(_load_token())
 
 
