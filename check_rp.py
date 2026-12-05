@@ -41,12 +41,13 @@ for key, (filename, endpoint, title, color, variants) in rp.ACTIONS.items():
 # ── новогодние угощения ──────────────────────────────────────────────────────
 
 check("treat choices", [c.value for c in rp.TREAT_CHOICES] == rp.TREAT_ORDER)
+check("snowball treat has no api fallback", rp.TREATS["snowball"]["endpoint"] == "")
 for key in rp.TREAT_ORDER:
     t = rp.TREATS[key]
     check(f"treat title {key}", bool(t["title"]))
     check(f"treat text {key}", bool(t["text"]))
     check(f"treat gif {key}", bool(t["gif"]) and " " not in t["gif"])
-    check(f"treat endpoint {key}", bool(t["endpoint"]) and " " not in t["endpoint"])
+    check(f"treat endpoint {key}", isinstance(t["endpoint"], str) and " " not in t["endpoint"])
     check(f"treat lines {key}", len(t["lines"]) >= 2)
     check(
         f"treat placeholders {key}",

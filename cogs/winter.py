@@ -202,15 +202,6 @@ def _snow_image(actor, target) -> str:
         return ""
 
 
-async def _fetch_snow_gif() -> str:
-    try:
-        from cogs import rp
-
-        return await rp.fetch_image_url("bonk")
-    except Exception:  # noqa: BLE001
-        return ""
-
-
 class SnowReplyView(discord.ui.View):
     """Кнопка «Ответить снежком» — жмёт только получатель."""
 
@@ -390,9 +381,8 @@ class Winter(commands.Cog):
             )
             return
 
-        link = await _fetch_snow_gif()
-        if link:
-            embed.set_image(url=link)
+        # Нет локальной гифки — отправляем без картинки. Чужой «bonk» из API
+        # к снежкам отношения не имеет, поэтому фолбэк убран совсем.
         await interaction.response.send_message(
             embed=embed,
             delete_after=SNOW_DELETE_AFTER,

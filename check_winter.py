@@ -129,14 +129,14 @@ class _FakeMember:
 
 w._now = lambda: datetime.datetime(2026, 12, 5, 12, 0, tzinfo=w.MSK)
 w._rp_disabled = lambda g, c: False
+
+check("snowball gif bundled", os.path.isfile(os.path.join(BASE, "assets", "rp", "snowball.gif")))
+check(
+    "snowball gif found",
+    w._snow_image(_FakeMember(), _FakeMember()).endswith("snowball.gif"),
+)
+
 w._snow_image = lambda a, t: ""
-
-
-async def _no_gif():
-    return ""
-
-
-w._fetch_snow_gif = _no_gif
 
 fake = w.Winter(None)
 

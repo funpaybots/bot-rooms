@@ -619,7 +619,7 @@ class RP(commands.Cog):
             )
             return
 
-        link = await fetch_image_url(endpoint)
+        link = await fetch_image_url(endpoint) if endpoint else ""
         if link:
             embed.set_image(url=link)
         await interaction.response.send_message(

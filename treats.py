@@ -44,7 +44,7 @@ TREATS = {
         "label": "Снежок",
         "emoji": "❄️",
         "gif": "snowball",
-        "endpoint": "bonk",
+        "endpoint": "",
         "title": "❄️ Снежок",
         "color": PLAY_COLOR,
         "lines": (
