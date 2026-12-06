@@ -97,16 +97,20 @@ async def main():
             log.info("Cog winter загружен")
         except Exception as e:
             log.error("ОШИБКА загрузки cog winter: %s", e)
-        try:
-            await bot.load_extension("cogs.teaser")
-            log.info("Cog teaser загружен")
-        except Exception as e:
-            log.error("ОШИБКА загрузки cog teaser: %s", e)
-        try:
-            await bot.load_extension("cogs.quest")
-            log.info("Cog quest загружен")
-        except Exception as e:
-            log.error("ОШИБКА загрузки cog quest: %s", e)
+        # Детектив «Кто украл подарки» сброшен 06.12.2026: сюжет переписывается
+        # с нуля. Код и тексты остаются в репе как архив; включать только после
+        # готовности новой версии: ENABLE_DETECTIVE=1 в переменных окружения.
+        if os.environ.get("ENABLE_DETECTIVE") == "1":
+            try:
+                await bot.load_extension("cogs.teaser")
+                log.info("Cog teaser загружен")
+            except Exception as e:
+                log.error("ОШИБКА загрузки cog teaser: %s", e)
+            try:
+                await bot.load_extension("cogs.quest")
+                log.info("Cog quest загружен")
+            except Exception as e:
+                log.error("ОШИБКА загрузки cog quest: %s", e)
         await bot.start(_load_token())
 
 
