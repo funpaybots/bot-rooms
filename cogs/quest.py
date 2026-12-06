@@ -2,10 +2,11 @@
 """Квест «Кто украл подарки»: улики, заседание, обвинение и итоги.
 
 Расписание (МСК, декабрь):
-  13–17 — по одной улике в 19:00;
-  18 в 18:00 — заседание, по реплике подозреваемого в минуту;
-  18 в 19:00 — открывается обвинение (кнопки и /обвинить);
-  18 в 21:00 — итоги, роль детективам и диплом в ЛС.
+  13, 15, 17, 19, 21, 23, 25, 27 — по одной улике в 19:00;
+  14, 16, 18, 20, 22, 24, 26 — короткие сцены дела в 19:00;
+  28 в 17:00 — тайный свидетель, в 18:00 — заседание;
+  28 в 19:00 — открывается обвинение (кнопки и /обвинить);
+  31 в 21:00 — итоги, роль детективам и диплом в ЛС.
 
 Всё выключается через /setup_quest enabled:False.
 """
@@ -44,11 +45,13 @@ SNOW = 0xE8F1FF
 
 QUEST_YEAR = 2026
 
-EVIDENCE_DAYS = (13, 14, 15, 16, 17)
+EVIDENCE_DAYS = (13, 15, 17, 19, 21, 23, 25, 27)
 EVIDENCE_HOUR = 19
-HEARING_DAY = 18
+SCENE_DAYS = (14, 16, 18, 20, 22, 24, 26)
+HEARING_DAY = 28
 HEARING_HOUR = 18
 VOTE_HOUR = 19
+RESULTS_DAY = 31
 RESULTS_HOUR = 21
 
 DETECTIVE_ROLE = ("🕵️ Детектив", COLOR)
@@ -75,8 +78,15 @@ EVIDENCE = (
     "что нашёл его в кармане. Кто-то подбросил — но зачем?",
     "Снеговик видел, как кто-то маленький выносил мешок через заднюю дверь. "
     "Он решил, что это помощник Деда Мороза, и тревогу поднимать не стал.",
+    "Гном вспомнил: в день кражи Эльф просил у него запасной ключ — «на "
+    "минутку, гирлянду проверить». Ключ он вернул, но не тот, что взял.",
+    "В журнале кладовой стёрта запись за тот вечер. На странице остался "
+    "отпечаток маленькой ладони — слишком маленький для взрослого.",
+    "Олень наконец признался: ночью он вёз мешок в приют. Кто просил — не "
+    "говорит. «Я не спрашиваю, я вожу».",
     "В приюте нашли подарки. Дети говорят: приходил «маленький помощник» и "
-    "сказал, что это от всех. В списках приюта не было двоих — их забыли.",
+    "сказал, что это от всех. Одной коробки не хватает — той, что без имени, "
+    "с подписью «тому, кого забыли».",
 )
 
 EVIDENCE_CAPTIONS = (
@@ -84,8 +94,49 @@ EVIDENCE_CAPTIONS = (
     "Обрывок зелёной ткани с блёстками",
     "Ключ, который вернулся сам",
     "Мешок вынесли через заднюю дверь",
-    "Подарки нашлись в приюте",
+    "Эльф просил запасной ключ",
+    "Стёртая запись и маленькая ладонь",
+    "Ночной рейс Оленя в приют",
+    "Подарки нашлись, одной не хватает",
 )
+
+SCENES = {
+    14: (
+        "🌨️ Слух",
+        "Снегурочка вспоминает: в вечер кражи кто-то маленький шмыгнул за угол "
+        "кладовой. Она решила, что показалось, и никому не сказала.",
+    ),
+    16: (
+        "🔑 Ключ гуляет",
+        "Гном второй день нервничает: ключ лежит не там, где он его оставил. "
+        "«Я уже сам себе не верю», — говорит он и проверяет замок по десять раз.",
+    ),
+    18: (
+        "🛷 Ночная дорога",
+        "Кто-то видел сани Оленя на дороге к приюту. Олень молчит и смотрит в "
+        "сторону. На прямой вопрос отвечает: «Я вожу, а не болтаю».",
+    ),
+    20: (
+        "🧝 Слишком рвётся помогать",
+        "Эльф сам вызвался помогать следствию: предлагает версии, бегает с "
+        "вопросами и всё время уточняет, что уже известно. Чуть слишком сильно.",
+    ),
+    22: (
+        "✉️ Записка под дверью",
+        "Под дверью нашли записку: «Не ищите. Подарки там, где нужнее». Почерк "
+        "неровный, будто писали в спешке и левой рукой.",
+    ),
+    24: (
+        "👀 Ночью у кладовой",
+        "Снеговик видел, как кто-то маленький пытался положить ключ обратно в "
+        "карман Гному. Силуэт был в зелёном. Снеговик снова не поднял тревогу.",
+    ),
+    26: (
+        "📝 Черновик списка",
+        "Снегурочка нашла в снегу черновик списка подарков. Два имени дописаны "
+        "сверху другим почерком. Дед Мороз говорит, что не писал их.",
+    ),
+}
 
 INTERROGATIONS = {
     "santa": (
@@ -199,14 +250,16 @@ HEARING_LINES = {
 
 CONFESSION = (
     "Да, это я. В списках не было двоих детей из приюта — их просто забыли. "
-    "Я взял ключ, пока Гном отвернулся, и унёс мешок. Подарки уже у них. "
-    "Если это воровство — я готов вернуть. Только не забирайте у детей."
+    "Я взял ключ, пока Гном отвернулся, и унёс мешок. Одну коробку оставил "
+    "себе — ту, что без имени. Отнёс её мальчику, которого не вписали ни в "
+    "один список. Если это воровство — я готов вернуть. Только не забирайте "
+    "у детей."
 )
 
 VERDICT_GOOD = (
     "Дело раскрыто: подарки унесли не ради наживы, а чтобы никто не остался "
     "без праздника. Эльф-стажёр признался и вернул ключ. Дед Мороз лично "
-    "дописал двоих детей в список."
+    "дописал двоих детей в список, а коробку без имени вручили самому младшему."
 )
 
 
@@ -227,7 +280,7 @@ def phase(now: datetime.datetime | None = None) -> str:
         return "evidence"
     if now < _dt(HEARING_DAY, VOTE_HOUR):
         return "hearing"
-    if now < _dt(HEARING_DAY, RESULTS_HOUR):
+    if now < _dt(RESULTS_DAY, RESULTS_HOUR):
         return "vote"
     return "results"
 
@@ -240,7 +293,7 @@ def opened_evidence(now: datetime.datetime | None = None) -> list:
 
 def voting_open(now: datetime.datetime | None = None) -> bool:
     now = now or _now()
-    return _dt(HEARING_DAY, VOTE_HOUR) <= now < _dt(HEARING_DAY, RESULTS_HOUR)
+    return _dt(HEARING_DAY, VOTE_HOUR) <= now < _dt(RESULTS_DAY, RESULTS_HOUR)
 
 
 def _fmt_date(day: datetime.date) -> str:
@@ -263,6 +316,7 @@ def _gcfg(data: dict, guild_id: int) -> dict:
     cfg = data["guilds"].setdefault(str(guild_id), {})
     cfg.setdefault("posted", {})
     cfg["posted"].setdefault("evidence", [])
+    cfg["posted"].setdefault("scenes", [])
     cfg.setdefault("accused", {})
     return cfg
 
@@ -304,6 +358,13 @@ def build_evidence_embed(day: int) -> discord.Embed:
     return embed
 
 
+def build_scene_embed(day: int) -> discord.Embed:
+    title, text = SCENES[day]
+    embed = discord.Embed(title=title, color=SNOW, description=text)
+    embed.set_footer(text=f"Дело о пропавших подарках · сборка {BUILD}")
+    return embed
+
+
 def build_hearing_embed(key: str) -> discord.Embed:
     name, emoji = SUSPECT_BY_KEY[key]
     embed = discord.Embed(
@@ -328,7 +389,7 @@ def build_vote_embed() -> discord.Embed:
     )
     embed.add_field(
         name="До итогов",
-        value=f"{_fmt_dt(HEARING_DAY, RESULTS_HOUR)}",
+        value=f"{_fmt_dt(RESULTS_DAY, RESULTS_HOUR)}",
         inline=True,
     )
     embed.set_footer(text=f"сборка {BUILD}")
@@ -371,7 +432,7 @@ def build_case_embed(now: datetime.datetime | None = None) -> discord.Embed:
         inline=False,
     )
     if stage == "vote":
-        status = "Обвинение открыто — `/обвинить`"
+        status = f"Обвинение открыто — `/обвинить` до {_fmt_dt(RESULTS_DAY, RESULTS_HOUR)}"
     elif stage == "results":
         status = "Дело закрыто"
     elif stage == "hearing":
@@ -512,7 +573,7 @@ def _text_at(d, x, y, text, font, fill, anchor="mm"):
     d.text((x, y), text, font=font, fill=fill, anchor=anchor)
 
 
-def make_diploma(name: str, date_text: str = "18 декабря 2026") -> io.BytesIO:
+def make_diploma(name: str, date_text: str = "31 декабря 2026") -> io.BytesIO:
     """Диплом детектива в PNG. Чистая функция — удобно тестировать."""
     from PIL import Image, ImageDraw, ImageFont
 
@@ -709,11 +770,91 @@ def _icon_shelter(draw, box):
     draw.line([(cx + 70, cy - 5), (cx + 70, cy + 40)], fill=(96, 64, 46), width=3)
 
 
+def _icon_spare_key(draw, box):
+    x0, y0, x1, y1 = box
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    # большой ключ
+    draw.ellipse([cx - 128, cy - 66, cx - 48, cy + 14], outline=(212, 175, 55), width=14)
+    draw.ellipse([cx - 104, cy - 42, cx - 72, cy - 10], fill=(16, 24, 46))
+    draw.rectangle([cx - 98, cy + 6, cx - 78, cy + 146], fill=(212, 175, 55))
+    draw.rectangle([cx - 78, cy + 96, cx - 26, cy + 116], fill=(212, 175, 55))
+    draw.rectangle([cx - 78, cy + 130, cx - 38, cy + 146], fill=(212, 175, 55))
+    # маленький ключ
+    draw.ellipse([cx + 36, cy - 52, cx + 88, cy], outline=(198, 208, 226), width=9)
+    draw.ellipse([cx + 54, cy - 34, cx + 70, cy - 18], fill=(16, 24, 46))
+    draw.rectangle([cx + 56, cy - 4, cx + 70, cy + 92], fill=(198, 208, 226))
+    draw.rectangle([cx + 70, cy + 56, cx + 112, cy + 70], fill=(198, 208, 226))
+
+
+def _icon_journal(draw, box):
+    x0, y0, x1, y1 = box
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    # раскрытая книга
+    draw.polygon(
+        [(cx - 255, cy - 70), (cx - 20, cy - 105), (cx - 20, cy + 120), (cx - 255, cy + 92)],
+        fill=(230, 235, 244),
+        outline=(120, 132, 152),
+    )
+    draw.polygon(
+        [(cx + 255, cy - 70), (cx + 20, cy - 105), (cx + 20, cy + 120), (cx + 255, cy + 92)],
+        fill=(214, 222, 236),
+        outline=(120, 132, 152),
+    )
+    draw.line([(cx - 8, cy - 108), (cx - 8, cy + 120)], fill=(120, 132, 152), width=3)
+    # строки
+    for i in range(6):
+        y = cy - 60 + i * 26
+        draw.line([(cx - 225, y), (cx - 50, y + 4)], fill=(140, 152, 172), width=4)
+        draw.line([(cx + 50, y + 2), (cx + 225, y - 4)], fill=(140, 152, 172), width=4)
+    # стёртая запись
+    draw.rectangle([cx + 60, cy + 30, cx + 210, cy + 56], fill=(196, 204, 218))
+    for i in range(5):
+        draw.line(
+            [(cx + 64, cy + 34 + i * 5), (cx + 206, cy + 50 + i * 5)],
+            fill=(150, 160, 178),
+            width=2,
+        )
+    # маленькая ладонь
+    px, py = cx + 105, cy - 42
+    draw.ellipse([px - 22, py - 16, px + 22, py + 26], fill=(46, 118, 88))
+    for offset in (-16, -6, 4, 14):
+        draw.ellipse([px + offset - 5, py - 34, px + offset + 5, py - 8], fill=(46, 118, 88))
+
+
+def _icon_sleigh(draw, box):
+    x0, y0, x1, y1 = box
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    # луна
+    draw.ellipse([cx + 140, cy - 110, cx + 225, cy - 24], fill=(226, 234, 248))
+    draw.ellipse([cx + 162, cy - 128, cx + 247, cy - 42], fill=(16, 24, 46))
+    # полозья
+    draw.line([(cx - 230, cy + 96), (cx + 120, cy + 96)], fill=(198, 208, 226), width=10)
+    draw.arc([cx + 88, cy + 50, cx + 148, cy + 110], 270, 360, fill=(198, 208, 226), width=10)
+    draw.line([(cx - 230, cy + 128), (cx + 120, cy + 128)], fill=(160, 172, 194), width=8)
+    # корпус
+    draw.polygon(
+        [(cx - 220, cy + 20), (cx - 60, cy + 20), (cx - 40, cy + 92), (cx - 220, cy + 92)],
+        fill=(150, 62, 62),
+        outline=(112, 42, 42),
+    )
+    draw.line([(cx - 220, cy + 54), (cx - 50, cy + 54)], fill=(212, 175, 55), width=5)
+    # мешок
+    draw.ellipse([cx - 120, cy - 90, cx + 10, cy + 30], fill=(122, 82, 52))
+    draw.polygon(
+        [(cx - 62, cy - 84), (cx - 50, cy - 130), (cx - 8, cy - 130), (cx + 4, cy - 84)],
+        fill=(108, 72, 46),
+    )
+    draw.line([(cx - 58, cy - 122), (cx + 2, cy - 122)], fill=(212, 175, 55), width=7)
+
+
 EVIDENCE_ICONS = (
     _icon_footprints,
     _icon_cloth,
     _icon_key,
     _icon_sack,
+    _icon_spare_key,
+    _icon_journal,
+    _icon_sleigh,
     _icon_shelter,
 )
 
@@ -942,10 +1083,12 @@ class Quest(commands.Cog):
                 f"Канал: {ch.mention if ch else '—'}\n\n"
                 f"Улики: {_fmt_dt(EVIDENCE_DAYS[0], EVIDENCE_HOUR)} — "
                 f"{_fmt_dt(EVIDENCE_DAYS[-1], EVIDENCE_HOUR)}\n"
+                f"Сцены: {_fmt_dt(SCENE_DAYS[0], EVIDENCE_HOUR)} — "
+                f"{_fmt_dt(SCENE_DAYS[-1], EVIDENCE_HOUR)}\n"
                 f"Заседание: {_fmt_dt(HEARING_DAY, HEARING_HOUR)}\n"
                 f"Обвинение: {_fmt_dt(HEARING_DAY, VOTE_HOUR)} — "
-                f"{_fmt_dt(HEARING_DAY, RESULTS_HOUR)}\n"
-                f"Итоги: {_fmt_dt(HEARING_DAY, RESULTS_HOUR)}"
+                f"{_fmt_dt(RESULTS_DAY, RESULTS_HOUR)}\n"
+                f"Итоги: {_fmt_dt(RESULTS_DAY, RESULTS_HOUR)}"
             ),
         )
         embed.set_footer(text=f"Досье: /дело · сборка {BUILD}")
@@ -981,6 +1124,7 @@ class Quest(commands.Cog):
                 if channel is None:
                     continue
                 await self._publish_evidence(data, guild, cfg, channel, now)
+                await self._publish_scenes(data, guild, cfg, channel, now)
                 await self._maybe_secret(data, guild, cfg, channel, now)
                 await self._publish_hearing(data, guild, cfg, channel, now)
                 await self._open_vote(data, guild, cfg, channel, now)
@@ -1016,6 +1160,24 @@ class Quest(commands.Cog):
                 await channel.send(poll=build_evidence_poll(day))
             except discord.HTTPException:
                 log.exception("Не смог опубликовать опрос по улике %s", day)
+            posted.append(day)
+            save(QUEST_FILE, data)
+
+    async def _publish_scenes(self, data, guild, cfg, channel, now):
+        posted = cfg["posted"].setdefault("scenes", [])
+        opened = [day for day in SCENE_DAYS if now >= _dt(day, EVIDENCE_HOUR)]
+        late = len(opened) - len(posted) > 1
+        for day in opened:
+            if day in posted:
+                continue
+            embed = build_scene_embed(day)
+            if late:
+                embed.set_footer(text=f"Запоздалая запись · сборка {BUILD}")
+            try:
+                await channel.send(embed=embed)
+            except discord.HTTPException:
+                log.exception("Не смог опубликовать сцену %s", day)
+                continue
             posted.append(day)
             save(QUEST_FILE, data)
 
@@ -1068,7 +1230,7 @@ class Quest(commands.Cog):
         save(QUEST_FILE, data)
 
     async def _publish_results(self, data, guild, cfg, channel, now):
-        if now < _dt(HEARING_DAY, RESULTS_HOUR) or cfg["posted"].get("results"):
+        if now < _dt(RESULTS_DAY, RESULTS_HOUR) or cfg["posted"].get("results"):
             return
         cfg["posted"]["results"] = True
         save(QUEST_FILE, data)
