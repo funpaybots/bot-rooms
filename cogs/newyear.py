@@ -9,7 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import io
 import logging
+import math
+import os
+import random
+import re
 
 import discord
 from discord import app_commands
@@ -23,9 +28,30 @@ log = logging.getLogger(__name__)
 
 NEWYEAR_FILE = "newyear.json"
 
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FONT_BOLD = os.path.join(BASE_DIR, "assets", "fonts", "PT_Serif-Bold.ttf")
+FONT_REGULAR = os.path.join(BASE_DIR, "assets", "fonts", "PT_Serif-Regular.ttf")
+
 MSK = datetime.timezone(datetime.timedelta(hours=3))
 
 COLOR = 0xA9C9FF
+
+GOLD = 0xD4AF37
+GOLD_RGB = (212, 175, 55)
+SNOW = 0xE8F1FF
+
+# Короткие подписи под иконкой в открытом окне.
+SHORT_LABELS = {
+    "cocoa": "какао",
+    "mandarin": "мандаринка",
+    "snowball": "снежок",
+    "cookie": "печенька",
+    "plaid": "плед",
+    "silence": "тишина",
+    "olivier": "оливье",
+    "sparkler": "бенгальский",
+}
+
 
 # Детерминированные призы: день 31 — особый, каждый 4-й день — роль.
 ROLE_PRIZES = [
@@ -68,6 +94,300 @@ def prize_for_day(day: int) -> dict:
         return {"kind": "role", "name": name, "color": color}
     key = TREAT_ORDER[(_text_days_before(day) - 1) % len(TREAT_ORDER)]
     return {"kind": "text", "treat": key, "text": TREATS[key]["text"]}
+
+
+def calendar_state(day: int, opened, today: int) -> str:
+    """Состояние окна: opened / available / future."""
+    opened = set(opened or ())
+    if day in opened:
+        return "opened"
+    if day > today:
+        return "future"
+    return "available"
+
+
+def _hex_rgb(value: int) -> tuple:
+    return ((value >> 16) & 255, (value >> 8) & 255, value & 255)
+
+
+def _clean_guild(name: str, limit: int = 28) -> str:
+    """Имя сервера без эмодзи — шрифт их не нарисует."""
+    cleaned = re.sub(r"[^\w\s\-.,'()!]", "", name or "", flags=re.UNICODE).strip()
+    return (cleaned or "Night Cat")[:limit]
+
+
+def _shorten(text: str, font, limit: int) -> str:
+    """Обрезаем подпись по ширине с многоточием."""
+    if font.getlength(text) <= limit:
+        return text
+    while text and font.getlength(text + "…") > limit:
+        text = text[:-1]
+    return text + "…"
+
+
+def _snowflake(d, x, y, r, color):
+    for angle in range(0, 360, 60):
+        rad = math.radians(angle)
+        d.line(
+            [(x, y), (x + math.cos(rad) * r, y + math.sin(rad) * r)],
+            fill=color,
+            width=1,
+        )
+
+
+def _star(d, cx, cy, r, fill, outline=None, points: int = 5):
+    coords = []
+    for index in range(points * 2):
+        angle = -math.pi / 2 + index * math.pi / points
+        radius = r if index % 2 == 0 else r * 0.44
+        coords.append((cx + math.cos(angle) * radius, cy + math.sin(angle) * radius))
+    d.polygon(coords, fill=fill, outline=outline)
+
+
+def _gift(d, cx, cy, s, color):
+    """Подарок: коробка, крышка и лента цветом приза."""
+    box = [cx - s, cy - s * 0.35, cx + s, cy + s]
+    d.rounded_rectangle(box, radius=max(2, int(s * 0.14)), fill=(30, 26, 20), outline=color, width=2)
+    lid = [cx - s * 1.1, cy - s * 0.72, cx + s * 1.1, cy - s * 0.28]
+    d.rounded_rectangle(lid, radius=max(2, int(s * 0.12)), fill=(44, 34, 22), outline=color, width=2)
+    d.rectangle([cx - s * 0.16, cy - s * 0.72, cx + s * 0.16, cy + s], fill=color)
+    # бант: два треугольника-лепестка
+    d.polygon(
+        [(cx - 1, cy - s * 0.7), (cx - s * 0.62, cy - s * 1.06), (cx - s * 0.5, cy - s * 0.6)],
+        fill=color,
+    )
+    d.polygon(
+        [(cx + 1, cy - s * 0.7), (cx + s * 0.62, cy - s * 1.06), (cx + s * 0.5, cy - s * 0.6)],
+        fill=color,
+    )
+
+
+def _lock(d, cx, cy, s, color):
+    d.arc(
+        [cx - s * 0.52, cy - s * 1.15, cx + s * 0.52, cy + s * 0.15],
+        180,
+        360,
+        fill=color,
+        width=2,
+    )
+    d.rounded_rectangle(
+        [cx - s * 0.62, cy - s * 0.2, cx + s * 0.62, cy + s * 0.85],
+        radius=3,
+        fill=(18, 25, 44),
+        outline=color,
+        width=2,
+    )
+    d.ellipse([cx - s * 0.12, cy + s * 0.1, cx + s * 0.12, cy + s * 0.36], fill=color)
+
+
+def make_calendar_image(
+    today: int,
+    opened,
+    guild_name: str = "Night Cat",
+    year: int = 2026,
+) -> io.BytesIO:
+    """Адвент-календарь картинкой: 31 окно, открытые горят золотом."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    opened = sorted({int(day) for day in (opened or ()) if 1 <= int(day) <= 31})
+    width, height = 960, 672
+    image = Image.new("RGB", (width, height), (9, 14, 30))
+    draw = ImageDraw.Draw(image)
+
+    for y in range(height):
+        t = y / height
+        draw.line(
+            [(0, y), (width, y)],
+            fill=(int(9 + 17 * t), int(14 + 24 * t), int(30 + 44 * t)),
+        )
+
+    draw.rectangle([14, 14, width - 14, height - 14], outline=GOLD_RGB, width=2)
+    draw.rectangle([22, 22, width - 22, height - 22], outline=(90, 105, 145), width=1)
+
+    rnd = random.Random(2026)
+    for _ in range(46):
+        _snowflake(
+            draw,
+            rnd.uniform(30, width - 30),
+            rnd.uniform(30, height - 30),
+            rnd.uniform(2.0, 5.0),
+            (52, 68, 104),
+        )
+
+    title_font = ImageFont.truetype(FONT_BOLD, 40)
+    sub_font = ImageFont.truetype(FONT_REGULAR, 19)
+    small_font = ImageFont.truetype(FONT_REGULAR, 15)
+    count_font = ImageFont.truetype(FONT_BOLD, 26)
+    day_font = ImageFont.truetype(FONT_BOLD, 20)
+    label_font = ImageFont.truetype(FONT_REGULAR, 12)
+    hint_font = ImageFont.truetype(FONT_REGULAR, 11)
+
+    draw.text((60, 52), "АДВЕНТ", font=title_font, fill=GOLD_RGB, anchor="lm")
+    draw.text(
+        (60, 88),
+        f"{_clean_guild(guild_name)} · декабрь {year}",
+        font=sub_font,
+        fill=(150, 168, 200),
+        anchor="lm",
+    )
+    draw.text(
+        (width - 60, 52),
+        f"открыто {len(opened)} / 31",
+        font=count_font,
+        fill=(232, 240, 252),
+        anchor="rm",
+    )
+    draw.text(
+        (width - 60, 88),
+        "одно окно в день",
+        font=small_font,
+        fill=(120, 136, 170),
+        anchor="rm",
+    )
+
+    bar_x0, bar_x1, bar_y = 60, width - 60, 104
+    draw.rounded_rectangle([bar_x0, bar_y, bar_x1, bar_y + 8], radius=4, fill=(26, 35, 58))
+    filled = int((bar_x1 - bar_x0) * len(opened) / 31)
+    if filled > 0:
+        draw.rounded_rectangle(
+            [bar_x0, bar_y, bar_x0 + max(8, filled), bar_y + 8],
+            radius=4,
+            fill=GOLD_RGB,
+        )
+
+    cols, cw, ch, gap = 7, 110, 86, 12
+    x0 = (width - (cols * cw + (cols - 1) * gap)) // 2
+    y0 = 134
+
+    for index in range(31):
+        day = index + 1
+        col, row = index % cols, index // cols
+        row_days = min(cols, 31 - row * cols)
+        offset = (cols - row_days) * (cw + gap) // 2
+        x = x0 + offset + col * (cw + gap)
+        y = y0 + row * (ch + gap)
+        state = calendar_state(day, opened, today)
+
+        if state == "opened":
+            day31 = day == 31
+            fill = (46, 38, 16) if day31 else (38, 32, 20)
+            draw.rounded_rectangle(
+                [x, y, x + cw, y + ch], radius=14, fill=fill, outline=GOLD_RGB, width=2
+            )
+            if day31:
+                draw.rounded_rectangle(
+                    [x + 4, y + 4, x + cw - 4, y + ch - 4],
+                    radius=11,
+                    outline=GOLD_RGB,
+                    width=1,
+                )
+            day_color = (240, 214, 140)
+        elif state == "available":
+            draw.rounded_rectangle(
+                [x - 2, y - 2, x + cw + 2, y + ch + 2],
+                radius=16,
+                outline=(58, 84, 140),
+                width=1,
+            )
+            draw.rounded_rectangle(
+                [x, y, x + cw, y + ch],
+                radius=14,
+                fill=(20, 31, 62),
+                outline=(140, 178, 240),
+                width=2,
+            )
+            day_color = (225, 236, 252)
+        else:
+            draw.rounded_rectangle(
+                [x, y, x + cw, y + ch],
+                radius=14,
+                fill=(13, 19, 36),
+                outline=(31, 42, 68),
+                width=1,
+            )
+            day_color = (78, 92, 122)
+
+        if day == 31 and state != "opened":
+            draw.rounded_rectangle(
+                [x + 4, y + 4, x + cw - 4, y + ch - 4],
+                radius=11,
+                outline=(96, 84, 46),
+                width=1,
+            )
+
+        draw.text((x + 11, y + 9), str(day), font=day_font, fill=day_color, anchor="la")
+
+        cx, cy = x + cw / 2, y + ch / 2 + 2
+        if state == "opened":
+            prize = prize_for_day(day)
+            if prize["kind"] == "role":
+                color = _hex_rgb(prize["color"])
+                radius = 26 if day == 31 else 20
+                _star(draw, cx, cy - 2, radius, color, outline=(20, 16, 8))
+                name = prize["name"].split(" ", 1)[-1]
+            else:
+                color = _hex_rgb(TREATS[prize["treat"]]["color"])
+                _gift(draw, cx, cy - 4, 20, color)
+                name = SHORT_LABELS.get(prize["treat"], "приз")
+            draw.text(
+                (cx, y + ch - 12),
+                _shorten(name, label_font, cw - 20),
+                font=label_font,
+                fill=(206, 196, 166),
+                anchor="ms",
+            )
+        elif state == "available":
+            _star(draw, cx, cy - 4, 13, (140, 178, 240))
+            draw.text(
+                (cx, y + ch - 11),
+                "открыть",
+                font=hint_font,
+                fill=(170, 200, 245),
+                anchor="ms",
+            )
+        else:
+            _lock(draw, cx, cy - 6, 14, (46, 60, 92))
+
+    draw.text(
+        (60, height - 34),
+        f"сборка {BUILD}",
+        font=small_font,
+        fill=(110, 126, 158),
+        anchor="lm",
+    )
+    draw.text(
+        (width - 60, height - 34),
+        "окна открываются по одному в день",
+        font=small_font,
+        fill=(110, 126, 158),
+        anchor="rm",
+    )
+
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG", optimize=True)
+    buffer.seek(0)
+    return buffer
+
+
+def build_advent_embed(day: int | None, prize: dict | None, opened: int, total: int = 31):
+    """Эмбед ответа на /advent. Чистая сборка — удобно тестировать."""
+    embed = discord.Embed(color=COLOR)
+    if day is None or prize is None:
+        embed.title = "🎄 Адвент-календарь"
+        embed.description = "Все доступные окна уже открыты — приходи завтра 🎁"
+    elif prize["kind"] == "role":
+        embed.title = f"🎄 Окно {day} открыто"
+        embed.description = f"Приз: **{prize['name']}** — роль уже на тебе 🎉"
+    else:
+        embed.title = f"🎄 Окно {day} открыто"
+        label = TREATS[prize["treat"]]["label"]
+        embed.description = (
+            f"Приз: {prize['text']}\n\n"
+            f"Теперь это можно подарить: `/угостить @ник` → «{label}»"
+        )
+    embed.add_field(name="Открыто", value=f"{opened} / {total}", inline=True)
+    embed.set_footer(text=f"сборка {BUILD} · одно окно в день")
+    return embed
 
 
 def _all() -> dict:
@@ -183,34 +503,40 @@ class NewYear(commands.Cog):
             uid = str(interaction.user.id)
             done = set(claims["users"].get(uid, []))
             day = next((d for d in range(1, today + 1) if d not in done), None)
-            if day is None:
-                await interaction.response.send_message(
-                    "Все доступные окна уже открыты — приходи завтра 🎁", ephemeral=True
+
+            prize = None
+            if day is not None:
+                prize = prize_for_day(day)
+                if prize["kind"] == "role":
+                    role = await self._ensure_role(
+                        interaction.guild, prize["name"], prize["color"], data
+                    )
+                    if role is not None:
+                        try:
+                            await interaction.user.add_roles(role, reason="Новогодний адвент")
+                        except discord.HTTPException:
+                            log.exception("Не смог выдать роль приза %s", prize["name"])
+                done.add(day)
+                claims["users"][uid] = sorted(done)
+                save(NEWYEAR_FILE, data)
+
+            embed = build_advent_embed(day, prize, len(done))
+            try:
+                image = make_calendar_image(
+                    today, done, interaction.guild.name, now.year
                 )
+            except Exception:  # noqa: BLE001
+                log.exception("Не смог собрать картинку адвента")
+                image = None
+            if image is None:
+                await interaction.response.send_message(embed=embed, ephemeral=True)
                 return
-
-            prize = prize_for_day(day)
-            if prize["kind"] == "role":
-                role = await self._ensure_role(
-                    interaction.guild, prize["name"], prize["color"], data
-                )
-                if role is not None:
-                    try:
-                        await interaction.user.add_roles(role, reason="Новогодний адвент")
-                    except discord.HTTPException:
-                        log.exception("Не смог выдать роль приза %s", prize["name"])
-                text = f"Окно **{day}** открыто! Приз: {prize['name']} 🎉"
-            else:
-                label = TREATS[prize["treat"]]["label"]
-                text = (
-                    f"Окно **{day}** открыто! Приз: {prize['text']}\n\n"
-                    f"Теперь это можно подарить: `/угостить @ник` → «{label}»"
-                )
-
-            done.add(day)
-            claims["users"][uid] = sorted(done)
-            save(NEWYEAR_FILE, data)
-            await interaction.response.send_message(text, ephemeral=True)
+            embed.set_image(url="attachment://advent.png")
+            await interaction.response.send_message(
+                embed=embed,
+                file=discord.File(image, filename="advent.png"),
+                ephemeral=True,
+            )
 
     # ── Настройка ────────────────────────────────────────────────────────────
 

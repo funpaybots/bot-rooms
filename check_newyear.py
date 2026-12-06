@@ -82,6 +82,56 @@ check(
     ny.treats_from_days([1, 2, 3, 5, 6, 7, 9, 10]) == set(tr.TREAT_ORDER),
 )
 
+# ── Календарь-картинка ───────────────────────────────────────────────────────
+
+check("calendar state opened", ny.calendar_state(3, {1, 2, 3}, 6) == "opened")
+check("calendar state available", ny.calendar_state(6, {1, 2, 3}, 6) == "available")
+check("calendar state missed", ny.calendar_state(2, {3}, 6) == "available")
+check("calendar state future", ny.calendar_state(7, {1, 2, 3}, 6) == "future")
+check("short labels cover treats", set(ny.SHORT_LABELS) == set(tr.TREAT_ORDER))
+
+import io
+
+from PIL import Image
+
+start_buf = ny.make_calendar_image(1, set())
+start_bytes = start_buf.getvalue()
+check("calendar png", start_bytes.startswith(b"\x89PNG"))
+check("calendar dims", Image.open(io.BytesIO(start_bytes)).size == (960, 672))
+check("calendar weight", len(start_bytes) > 15000, str(len(start_bytes)))
+
+mid_bytes = ny.make_calendar_image(6, {1, 2, 3, 4, 5}).getvalue()
+check("calendar mid changes", mid_bytes != start_bytes)
+check("calendar mid weight", len(mid_bytes) > 15000, str(len(mid_bytes)))
+
+late_bytes = ny.make_calendar_image(30, set(range(1, 31))).getvalue()
+check("calendar late differs", late_bytes not in (start_bytes, mid_bytes))
+all_bytes = ny.make_calendar_image(31, set(range(1, 32))).getvalue()
+check("calendar all differs", all_bytes != late_bytes)
+check("calendar long guild", ny.make_calendar_image(6, {1}, "🎄 Night Cat 🎄").getvalue().startswith(b"\x89PNG"))
+check("calendar no opened", len(ny.make_calendar_image(1, []).getvalue()) > 0)
+
+# ── Эмбед ответа ─────────────────────────────────────────────────────────────
+
+treat_embed = ny.build_advent_embed(6, ny.prize_for_day(6), 5)
+check("advent embed title", "Окно 6" in treat_embed.title, treat_embed.title)
+check("advent embed prize", "Плед" in treat_embed.description, treat_embed.description)
+check("advent embed hint", "/угостить" in treat_embed.description)
+check(
+    "advent embed counter",
+    any(f.name == "Открыто" and f.value == "5 / 31" for f in treat_embed.fields),
+)
+check("advent embed footer", "одно окно" in (treat_embed.footer.text or ""))
+
+role_embed = ny.build_advent_embed(4, ny.prize_for_day(4), 4)
+check("advent embed role", "роль" in role_embed.description, role_embed.description)
+check("advent embed role name", "Ёлочка" in role_embed.description)
+
+done_embed = ny.build_advent_embed(None, None, 31)
+check("advent embed done", "завтра" in done_embed.description, done_embed.description)
+check("advent embed done counter", any(f.value == "31 / 31" for f in done_embed.fields))
+
+
 # ── Сезон ────────────────────────────────────────────────────────────────────
 
 check("season december", ny.in_season(dt(12, 1)))
