@@ -202,6 +202,111 @@ epilogue = q.build_epilogue_embed()
 check("epilogue title", "Эпилог" in epilogue.title)
 check("epilogue text", q.EPILOGUE in epilogue.description)
 
+# ── Реакции подозреваемых ────────────────────────────────────────────────────
+
+check("reactions for all evidence", set(q.EVIDENCE_REACTIONS) == set(q.EVIDENCE_DAYS))
+check(
+    "reaction suspects valid",
+    all(key in q.SUSPECT_BY_KEY for key, _ in q.EVIDENCE_REACTIONS.values()),
+)
+check(
+    "reactions non-empty",
+    all(line.strip() for _, line in q.EVIDENCE_REACTIONS.values()),
+)
+reaction_embed = q.build_evidence_embed(13)
+check(
+    "reaction field",
+    any("Реакция" in f.name and "Снеговик" in f.value for f in reaction_embed.fields),
+)
+check(
+    "reaction field every evidence",
+    all(
+        any("Реакция" in f.name for f in q.build_evidence_embed(day).fields)
+        for day in q.EVIDENCE_DAYS
+    ),
+)
+
+# ── Доска детектива ──────────────────────────────────────────────────────────
+
+check("links for all evidence", set(q.SUSPECT_LINKS) == set(q.EVIDENCE_DAYS))
+check(
+    "link suspects valid",
+    all(key in q.SUSPECT_BY_KEY for keys in q.SUSPECT_LINKS.values() for key in keys),
+)
+check("links non-empty", all(keys for keys in q.SUSPECT_LINKS.values()))
+check("board labels for all", set(q.BOARD_LABELS) == set(q.EVIDENCE_DAYS))
+
+board_raw = q.make_board_image([]).getvalue()
+check("board png", board_raw[:8] == b"\x89PNG\r\n\x1a\n")
+board_img = Image.open(io.BytesIO(board_raw))
+check("board dims", board_img.size == (1200, 900), str(board_img.size))
+check("board weight", len(board_raw) > 20_000, str(len(board_raw)))
+
+board_full = q.make_board_image(q.EVIDENCE_DAYS).getvalue()
+check("board full differs", board_full != board_raw)
+check("board full png", board_full[:8] == b"\x89PNG\r\n\x1a\n")
+check(
+    "board long guild",
+    q.make_board_image([13], "🎄 Очень длинное имя сервера 🎄").getvalue()[:8]
+    == b"\x89PNG\r\n\x1a\n",
+)
+check("board edges", q._initials("Гном-кладовщик") == "ГК")
+check("board initials single", q._initials("Олень") == "О")
+check("board edge inside", all(
+    0 <= value <= size
+    for value, size in zip(q._rect_edge(50, 50, 10, 5, 100, 0), (100, 100))
+))
+
+# ── Вопрос дня ───────────────────────────────────────────────────────────────
+
+check("daily fifteen", len(q.DAILY_QUESTIONS) == 15)
+check("daily days range", q.DAILY_DAYS[0] == 13 and q.DAILY_DAYS[-1] == 27)
+check(
+    "daily three options",
+    all(len(row[1]) == 3 for row in q.DAILY_QUESTIONS.values()),
+)
+check(
+    "daily answer inside",
+    all(0 <= row[2] < len(row[1]) for row in q.DAILY_QUESTIONS.values()),
+)
+check(
+    "daily explanation",
+    all(row[3].strip() for row in q.DAILY_QUESTIONS.values()),
+)
+check(
+    "daily unique questions",
+    len({row[0] for row in q.DAILY_QUESTIONS.values()}) == 15,
+)
+
+daily_poll = q.build_daily_poll(13)
+check("daily poll answers", len(daily_poll.answers) == 3, str(len(daily_poll.answers)))
+check("daily poll question", "13 декабря" in daily_poll.question, daily_poll.question)
+check("daily poll duration", daily_poll.duration == datetime.timedelta(hours=24))
+
+recap = q.build_daily_recap_embed(13)
+check("daily recap title", "Вчерашний" in recap.title, recap.title)
+check(
+    "daily recap answer",
+    q.DAILY_QUESTIONS[13][1][q.DAILY_QUESTIONS[13][2]] in recap.description,
+)
+
+check("daily due before", q.daily_due(at(13, 19, 29)) == [])
+check("daily due at time", q.daily_due(at(13, 19, 30)) == [13])
+check("daily due later", q.daily_due(at(27, 23)) == list(range(13, 28)))
+
+# ── Хаб ──────────────────────────────────────────────────────────────────────
+
+hub = q.build_hub_embed(at(13, 20))
+check("hub title", "Дело о пропавших подарках" in hub.title)
+check("hub counter", any(f.name == "Улики" and f.value == "1 / 8 открыто" for f in hub.fields))
+check(
+    "hub schedule",
+    any("19:30" in f.value for f in hub.fields if f.name == "Расписание"),
+)
+check("hub footer", "кнопки" in (hub.footer.text or ""))
+check("howto title", "Как играть" in q.build_howto_embed().title)
+
+
 # ── Картинки улик ────────────────────────────────────────────────────────────
 
 for day in q.EVIDENCE_DAYS:
@@ -249,7 +354,7 @@ bot = asyncio.run(load_cog())
 names = {c.name for c in bot.tree.get_commands()}
 check(
     "commands load",
-    {"дело", "обвинить", "setup_quest", "допросить", "досье"} <= names,
+    {"дело", "обвинить", "setup_quest", "допросить", "досье", "детектив"} <= names,
     str(sorted(names)),
 )
 
@@ -263,6 +368,28 @@ accuse_cmd = bot.tree.get_command("обвинить")
 param = next((p for p in accuse_cmd.parameters if p.name == "suspect"), None)
 check("accuse choices", param is not None and len(param.choices or []) == 6)
 check("accuse required", param is not None and param.required is True)
+
+import discord
+
+cog = bot.get_cog("Quest")
+hub_view = q.HubView(cog)
+hub_buttons = [c for c in hub_view.children if isinstance(c, discord.ui.Button)]
+hub_selects = [c for c in hub_view.children if isinstance(c, discord.ui.Select)]
+check("hub four buttons", len(hub_buttons) == 4, str(len(hub_buttons)))
+check("hub two selects", len(hub_selects) == 2, str(len(hub_selects)))
+check(
+    "hub button labels",
+    {b.label for b in hub_buttons} == {"Дело", "Доска", "Обвинить", "Как играть"},
+)
+check(
+    "hub select options",
+    all(len(s.options) == 6 for s in hub_selects),
+)
+hub_ids = [c.custom_id for c in hub_view.children]
+check("hub ids unique", len(set(hub_ids)) == len(hub_ids))
+check("hub ids format", all(i.startswith("quest_hub:") for i in hub_ids), str(hub_ids))
+check("hub persistent", all(c.custom_id for c in hub_view.children))
+
 
 # ── Кодировка ────────────────────────────────────────────────────────────────
 

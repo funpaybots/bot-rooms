@@ -138,6 +138,159 @@ SCENES = {
     ),
 }
 
+# Реакция подозреваемого на улику: день -> (ключ, реплика).
+EVIDENCE_REACTIONS = {
+    13: ("snowman", "Маленькие, частые... Я же говорил — показалось. Теперь уже не кажется."),
+    15: ("elf", "Это не моя ткань. У меня... другая. Наверное."),
+    17: ("gnome", "Вернулся сам. В карман. Я даже не заметил, когда."),
+    19: ("snowman", "Я думал, помощник. Они все помощники, если не поднимать тревогу."),
+    21: ("elf", "Я же сказал — гирлянда! Она мигала."),
+    23: ("gnome", "Я не стирал. У меня и резинки нет."),
+    25: ("deer", "Я вожу. Мне не платят за вопросы."),
+    27: ("snowmaiden", "Значит, не вор. Значит, кто-то просто не спросил."),
+}
+
+# Кто с кем связан на доске детектива: день улики -> подозреваемые.
+SUSPECT_LINKS = {
+    13: ("elf", "snowman"),
+    15: ("elf",),
+    17: ("gnome", "elf"),
+    19: ("snowman", "deer"),
+    21: ("gnome", "elf"),
+    23: ("elf", "gnome"),
+    25: ("deer",),
+    27: ("elf", "deer"),
+}
+
+ROLE_SHORT = {
+    "santa": "дарит подарки",
+    "snowmaiden": "снежинки и настроение",
+    "gnome": "кладовщик",
+    "snowman": "сторож",
+    "deer": "транспорт",
+    "elf": "стажёр",
+}
+
+SUSPECT_COLORS = {
+    "santa": (168, 72, 72),
+    "snowmaiden": (96, 132, 196),
+    "gnome": (138, 104, 62),
+    "snowman": (150, 164, 190),
+    "deer": (156, 112, 70),
+    "elf": (86, 148, 104),
+}
+
+BOARD_LABELS = {
+    13: "следы",
+    15: "зелёная ткань",
+    17: "ключ вернулся",
+    19: "мешок",
+    21: "запасной ключ",
+    23: "журнал",
+    25: "сани",
+    27: "приют",
+}
+
+# Вопрос дня: день -> (вопрос, варианты, индекс ответа, разбор).
+DAILY_QUESTIONS = {
+    13: (
+        "Чьи следы остались у кладовой?",
+        ("Деда Мороза", "Эльфа-стажёра", "Оленя"),
+        1,
+        "Маленькие и частые — кто-то шёл на цыпочках.",
+    ),
+    14: (
+        "Кто, по словам Снегурочки, шмыгнул за угол?",
+        ("Гном", "кто-то маленький", "Снеговик"),
+        1,
+        "Она решила, что показалось, и никому не сказала.",
+    ),
+    15: (
+        "Что осталось на полке в кладовой?",
+        ("зелёная ткань с блёстками", "синяя шуба", "морковка"),
+        0,
+        "Зелёный костюм только у Эльфа.",
+    ),
+    16: (
+        "Что Гном делает по десять раз за вечер?",
+        ("пересчитывает мешки", "проверяет замок", "пишет жалобы"),
+        1,
+        "Ключ лежит не там, где он его оставил.",
+    ),
+    17: (
+        "Где Гном нашёл пропавший ключ?",
+        ("в снегу", "в своём кармане", "в сарае"),
+        1,
+        "Он клянётся, что не понимает, как ключ там оказался.",
+    ),
+    18: (
+        "Чьи сани видели на дороге к приюту?",
+        ("Оленя", "Гнома", "Деда Мороза"),
+        0,
+        "Олень отвечает: «Я вожу, а не болтаю».",
+    ),
+    19: (
+        "Почему Снеговик не поднял тревогу?",
+        ("испугался", "решил, что это помощник", "заснул"),
+        1,
+        "Он принял маленького за помощника Деда Мороза.",
+    ),
+    20: (
+        "Кто сам вызвался помогать следствию?",
+        ("Снегурочка", "Эльф-стажёр", "Олень"),
+        1,
+        "Предлагает версии, бегает с вопросами — чуть слишком сильно.",
+    ),
+    21: (
+        "Зачем Эльф просил запасной ключ?",
+        ("закрыть кладовую", "проверить гирлянду", "починить сани"),
+        1,
+        "«На минутку, гирлянду проверить».",
+    ),
+    22: (
+        "Что было в записке под дверью?",
+        ("«Не ищите»", "«Простите»", "«Спасибо»"),
+        0,
+        "«Не ищите. Подарки там, где нужнее».",
+    ),
+    23: (
+        "Что осталось на стёртой странице журнала?",
+        ("отпечаток ладони", "капля воска", "след сапога"),
+        0,
+        "Маленькая ладонь — слишком маленькая для взрослого.",
+    ),
+    24: (
+        "Какого цвета был силуэт у кладовой ночью?",
+        ("синего", "зелёного", "серого"),
+        1,
+        "Снеговик снова не поднял тревогу.",
+    ),
+    25: (
+        "Куда Олень вёз мешок?",
+        ("на площадь", "в приют", "в гараж"),
+        1,
+        "Он признался, но кто просил — не сказал.",
+    ),
+    26: (
+        "Чей почерк в черновике списка?",
+        ("Деда Мороза", "не Деда Мороза", "Снегурочки"),
+        1,
+        "Дед Мороз говорит, что не писал эти имена.",
+    ),
+    27: (
+        "Какой коробки не хватает?",
+        ("с бантом", "той, что без имени", "самой большой"),
+        1,
+        "Подпись: «тому, кого забыли».",
+    ),
+}
+
+DAILY_DAYS = tuple(sorted(DAILY_QUESTIONS))
+DAILY_HOUR = 19
+DAILY_MINUTE = 30
+POLL_LETTERS = ("A", "B", "C", "D")
+
+
 INTERROGATIONS = {
     "santa": (
         "Подарки? Я их выдаю, а не ворую. Это, если хочешь знать, моя работа.",
@@ -271,6 +424,20 @@ def _dt(day: int, hour: int) -> datetime.datetime:
     return datetime.datetime(QUEST_YEAR, 12, day, hour, 0, tzinfo=MSK)
 
 
+def _dtm(day: int, hour: int, minute: int) -> datetime.datetime:
+    return datetime.datetime(QUEST_YEAR, 12, day, hour, minute, tzinfo=MSK)
+
+
+def daily_due(now: datetime.datetime | None = None) -> list:
+    """Дни вопросов, время которых уже наступило."""
+    now = now or _now()
+    return [
+        day
+        for day in DAILY_DAYS
+        if now >= _dtm(day, DAILY_HOUR, DAILY_MINUTE)
+    ]
+
+
 def phase(now: datetime.datetime | None = None) -> str:
     """Стадия квеста: before / evidence / hearing / vote / results."""
     now = now or _now()
@@ -355,6 +522,15 @@ def build_evidence_embed(day: int) -> discord.Embed:
         description=EVIDENCE[index - 1],
     )
     embed.set_footer(text=f"Дело о пропавших подарках · сборка {BUILD}")
+    reaction = EVIDENCE_REACTIONS.get(day)
+    if reaction:
+        key, line = reaction
+        name, emoji = SUSPECT_BY_KEY[key]
+        embed.add_field(
+            name="Реакция",
+            value=f"**{emoji} {name}:** *{line}*",
+            inline=False,
+        )
     return embed
 
 
@@ -441,6 +617,73 @@ def build_case_embed(now: datetime.datetime | None = None) -> discord.Embed:
         status = "Собираем улики"
     embed.add_field(name="Статус", value=status, inline=True)
     embed.set_footer(text=f"сборка {BUILD} · /допросить · /досье")
+    return embed
+
+
+def build_hub_embed(now: datetime.datetime | None = None) -> discord.Embed:
+    """Хаб: одно сообщение с кнопками вместо запоминания команд."""
+    now = now or _now()
+    opened = opened_evidence(now)
+    stage = phase(now)
+    if stage == "vote":
+        status = "Обвинение открыто — выбирай версию"
+    elif stage == "results":
+        status = "Дело закрыто"
+    elif stage == "hearing":
+        status = "Идёт заседание"
+    elif stage == "before":
+        status = "Дело ещё не открыто"
+    else:
+        status = "Собираем улики"
+
+    embed = discord.Embed(
+        title="🕵️ Дело о пропавших подарках",
+        color=COLOR,
+        description=(
+            "Восемь улик, шесть подозреваемых и один вор.\n\n"
+            "Кнопки ниже — то же самое, что команды:\n"
+            "📁 досье · 🔎 допрос · 🧵 доска · ⚖️ обвинение\n\n"
+            "Смотри улики, читай показания и держи версию до 31-го."
+        ),
+    )
+    embed.add_field(
+        name="Улики",
+        value=f"{len(opened)} / {len(EVIDENCE_DAYS)} открыто",
+        inline=True,
+    )
+    embed.add_field(name="Статус", value=status, inline=True)
+    embed.add_field(
+        name="Расписание",
+        value=(
+            f"Улики и сцены: {_fmt_dt(EVIDENCE_DAYS[0], EVIDENCE_HOUR)} — "
+            f"{_fmt_dt(max(EVIDENCE_DAYS[-1], SCENE_DAYS[-1]), EVIDENCE_HOUR)}\n"
+            f"Вопрос дня: каждый день в {DAILY_HOUR}:{DAILY_MINUTE:02d}\n"
+            f"Заседание: {_fmt_dt(HEARING_DAY, HEARING_HOUR)}\n"
+            f"Обвинение: до {_fmt_dt(RESULTS_DAY, RESULTS_HOUR)}\n"
+            f"Итоги: {_fmt_dt(RESULTS_DAY, RESULTS_HOUR)}"
+        ),
+        inline=False,
+    )
+    embed.set_footer(text=f"сборка {BUILD} · кнопки работают всегда")
+    return embed
+
+
+def build_howto_embed() -> discord.Embed:
+    embed = discord.Embed(
+        title="🕵️ Как играть",
+        color=COLOR,
+        description=(
+            "**1.** Улики выходят через день в 19:00 — картинка, текст и реакция "
+            "кого-то из подозреваемых.\n"
+            "**2.** Между уликами — короткие сцены и вопрос дня в 19:30.\n"
+            "**3.** Допрос и досье помогают поймать кого-то на противоречиях.\n"
+            "**4.** 28 декабря — заседание, затем обвинение до 31-го, 21:00.\n"
+            "**5.** Голос один и не меняется. Угадал — роль детектива и диплом.\n\n"
+            "Всё то же самое есть в командах: `/дело`, `/досье`, `/допросить`, "
+            "`/обвинить`."
+        ),
+    )
+    embed.set_footer(text=f"сборка {BUILD}")
     return embed
 
 
@@ -547,6 +790,31 @@ def build_evidence_poll(day: int) -> discord.Poll:
     return poll
 
 
+def build_daily_poll(day: int) -> discord.Poll:
+    """Вопрос дня нативной опросом — люди голосуют, ответ в разборе завтра."""
+    question, options, _answer, _why = DAILY_QUESTIONS[day]
+    poll = discord.Poll(
+        question=f"Вопрос дня · {day} декабря: {question}",
+        duration=datetime.timedelta(hours=24),
+    )
+    for index, option in enumerate(options):
+        poll.add_answer(text=f"{POLL_LETTERS[index]}. {option}")
+    return poll
+
+
+def build_daily_recap_embed(day: int) -> discord.Embed:
+    question, options, answer, why = DAILY_QUESTIONS[day]
+    return discord.Embed(
+        title=f"💡 Вчерашний вопрос · {day} декабря",
+        color=SNOW,
+        description=(
+            f"**{question}**\n"
+            f"Правильный ответ: **{POLL_LETTERS[answer]}. {options[answer]}**\n"
+            f"{why}"
+        ),
+    )
+
+
 def choose_secret(active, exclude=()):
     """Случайный кандидат на тайного свидетеля или None."""
     pool = [uid for uid in (active or []) if uid not in set(exclude)]
@@ -571,6 +839,15 @@ def _snowflake(d, x, y, r, color):
 
 def _text_at(d, x, y, text, font, fill, anchor="mm"):
     d.text((x, y), text, font=font, fill=fill, anchor=anchor)
+
+
+def _shorten(text: str, font, max_width: float) -> str:
+    """Обрезаем подпись по ширине с многоточием."""
+    if font.getlength(text) <= max_width:
+        return text
+    while text and font.getlength(text + "…") > max_width:
+        text = text[:-1]
+    return text + "…"
 
 
 def make_diploma(name: str, date_text: str = "31 декабря 2026") -> io.BytesIO:
@@ -907,6 +1184,206 @@ def make_evidence_image(day: int) -> io.BytesIO:
     return buffer
 
 
+def _initials(name: str) -> str:
+    parts = [p for p in re.split(r"[\s\-]+", name) if p]
+    return "".join(p[0] for p in parts[:2]).upper()
+
+
+def _rect_edge(cx, cy, hw, hh, tx, ty) -> tuple:
+    """Точка на рамке карточки по направлению к цели — для нитей."""
+    dx, dy = tx - cx, ty - cy
+    if not dx and not dy:
+        return (cx, cy)
+    scale = min(
+        hw / abs(dx) if dx else 1e9,
+        hh / abs(dy) if dy else 1e9,
+    )
+    return (cx + dx * scale, cy + dy * scale)
+
+
+def make_board_image(opened, guild_name: str = "Night Cat") -> io.BytesIO:
+    """Доска детектива: подозреваемые в круге, улики по краю, красные нити."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    opened = {day for day in (opened or ()) if day in EVIDENCE_DAYS}
+    width, height = 1200, 900
+    image = Image.new("RGB", (width, height), (9, 14, 30))
+    draw = ImageDraw.Draw(image)
+
+    for y in range(height):
+        t = y / height
+        draw.line(
+            [(0, y), (width, y)],
+            fill=(int(9 + 18 * t), int(14 + 23 * t), int(30 + 40 * t)),
+        )
+
+    draw.rectangle([14, 14, width - 14, height - 14], outline=(212, 175, 55), width=2)
+    draw.rectangle([22, 22, width - 22, height - 22], outline=(90, 105, 145), width=1)
+
+    rnd = random.Random(1225)
+    for _ in range(52):
+        x = rnd.uniform(30, width - 30)
+        y = rnd.uniform(30, height - 30)
+        r = rnd.uniform(2.0, 5.0)
+        for angle in range(0, 360, 60):
+            rad = math.radians(angle)
+            draw.line(
+                [(x, y), (x + math.cos(rad) * r, y + math.sin(rad) * r)],
+                fill=(48, 62, 98),
+                width=1,
+            )
+
+    title_font = ImageFont.truetype(FONT_BOLD, 28)
+    sub_font = ImageFont.truetype(FONT_REGULAR, 15)
+    name_font = ImageFont.truetype(FONT_BOLD, 15)
+    role_font = ImageFont.truetype(FONT_REGULAR, 10)
+    init_font = ImageFont.truetype(FONT_BOLD, 13)
+    label_font = ImageFont.truetype(FONT_BOLD, 13)
+    date_font = ImageFont.truetype(FONT_REGULAR, 13)
+    tiny_font = ImageFont.truetype(FONT_REGULAR, 10)
+    badge_font = ImageFont.truetype(FONT_BOLD, 13)
+    foot_font = ImageFont.truetype(FONT_REGULAR, 12)
+
+    cx0, cy0 = 600, 440
+    sw, sh = 160, 100
+    ew, eh = 150, 64
+
+    # Подозреваемые — кольцом вокруг центра.
+    spos = {}
+    for (key, name, emoji), angle in zip(SUSPECTS, (-90, -30, 30, 90, 150, 210)):
+        rad = math.radians(angle)
+        cx = cx0 + 200 * math.cos(rad)
+        cy = cy0 + 200 * math.sin(rad)
+        spos[key] = (cx, cy)
+        color = SUSPECT_COLORS[key]
+        draw.rounded_rectangle(
+            [cx - sw / 2, cy - sh / 2, cx + sw / 2, cy + sh / 2],
+            radius=12,
+            fill=(20, 28, 50),
+            outline=color,
+            width=2,
+        )
+        draw.ellipse(
+            [cx - 16, cy - 46, cx + 16, cy - 14],
+            fill=(26, 36, 62),
+            outline=color,
+            width=2,
+        )
+        draw.text((cx, cy - 30), _initials(name), font=init_font, fill=color, anchor="mm")
+        draw.text(
+            (cx, cy - 2),
+            _shorten(name, name_font, sw - 12),
+            font=name_font,
+            fill=(232, 238, 250),
+            anchor="mm",
+        )
+        draw.text(
+            (cx, cy + 20),
+            _shorten(ROLE_SHORT[key], role_font, sw - 12),
+            font=role_font,
+            fill=(132, 148, 182),
+            anchor="mm",
+        )
+
+    # Улики — внешним кольцом, между подозреваемыми.
+    epos = {}
+    e_angles = (-67.5, -22.5, 22.5, 67.5, 112.5, 157.5, 202.5, 247.5)
+    for index, (day, angle) in enumerate(zip(EVIDENCE_DAYS, e_angles), start=1):
+        rad = math.radians(angle)
+        ex = cx0 + 410 * math.cos(rad)
+        ey = cy0 + 410 * math.sin(rad)
+        epos[day] = (ex, ey)
+        is_open = day in opened
+        draw.rounded_rectangle(
+            [ex - ew / 2, ey - eh / 2, ex + ew / 2, ey + eh / 2],
+            radius=10,
+            fill=(40, 34, 22) if is_open else (14, 20, 38),
+            outline=(212, 175, 55) if is_open else (31, 42, 68),
+            width=2 if is_open else 1,
+        )
+        draw.ellipse(
+            [ex - 66, ey - 14, ex - 38, ey + 14],
+            fill=(212, 175, 55) if is_open else (26, 36, 58),
+            outline=(120, 104, 60) if is_open else (42, 54, 82),
+            width=1,
+        )
+        draw.text(
+            (ex - 52, ey),
+            str(index),
+            font=badge_font,
+            fill=(20, 16, 8) if is_open else (120, 136, 170),
+            anchor="mm",
+        )
+        draw.text(
+            (ex - 30, ey - 12),
+            BOARD_LABELS[day] if is_open else "закрыто",
+            font=label_font,
+            fill=(232, 226, 202) if is_open else (96, 110, 140),
+            anchor="lm",
+        )
+        draw.text(
+            (ex - 30, ey + 13),
+            f"{day:02d}.12" if is_open else "ещё не открыта",
+            font=date_font if is_open else tiny_font,
+            fill=(168, 156, 124) if is_open else (74, 88, 116),
+            anchor="lm",
+        )
+
+    # Нити: только по открытым уликам.
+    for day in EVIDENCE_DAYS:
+        if day not in opened:
+            continue
+        ax, ay = epos[day]
+        for key in SUSPECT_LINKS[day]:
+            bx, by = spos[key]
+            start = _rect_edge(ax, ay, ew / 2, eh / 2, bx, by)
+            end = _rect_edge(bx, by, sw / 2, sh / 2, ax, ay)
+            draw.line([start, end], fill=(126, 56, 52), width=1)
+            for px, py in (start, end):
+                draw.ellipse([px - 3.5, py - 3.5, px + 3.5, py + 3.5], fill=(186, 76, 68))
+                draw.ellipse([px - 1.3, py - 1.3, px + 1.3, py + 1.3], fill=(242, 212, 178))
+
+    # Центр — заголовок и счётчик на отдельной плашке.
+    draw.rounded_rectangle(
+        [cx0 - 140, cy0 - 42, cx0 + 140, cy0 + 40],
+        radius=14,
+        fill=(11, 17, 34),
+        outline=(58, 74, 110),
+        width=1,
+    )
+    draw.text(
+        (cx0, cy0 - 20),
+        "ДОСКА ДЕТЕКТИВА",
+        font=title_font,
+        fill=(212, 175, 55),
+        anchor="mm",
+    )
+    draw.text(
+        (cx0, cy0 + 14),
+        _shorten(
+            f"{_safe_name(guild_name, 22)} · улик {len(opened)} / {len(EVIDENCE_DAYS)}",
+            sub_font,
+            300,
+        ),
+        font=sub_font,
+        fill=(150, 168, 200),
+        anchor="mm",
+    )
+
+    draw.text(
+        (cx0, height - 30),
+        f"сборка {BUILD} · нити появляются вместе с уликами",
+        font=foot_font,
+        fill=(110, 126, 158),
+        anchor="mm",
+    )
+
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG", optimize=True)
+    buffer.seek(0)
+    return buffer
+
+
 class AccuseButton(discord.ui.Button):
     def __init__(self, cog: "Quest", guild_id: int, key: str, name: str, emoji: str, row: int):
         super().__init__(
@@ -938,6 +1415,122 @@ class AccuseView(discord.ui.View):
             )
 
 
+class HubButton(discord.ui.Button):
+    def __init__(self, cog: "Quest", action: str, label: str, emoji: str, style):
+        super().__init__(
+            label=label,
+            emoji=emoji,
+            style=style,
+            custom_id=f"quest_hub:{action}",
+        )
+        self.cog = cog
+        self.action = action
+
+    async def callback(self, interaction: discord.Interaction):
+        if interaction.guild_id is None:
+            await interaction.response.send_message(
+                "Кнопки работают только на сервере.", ephemeral=True
+            )
+            return
+        if self.action == "case":
+            await interaction.response.send_message(
+                embed=build_case_embed(), ephemeral=True
+            )
+        elif self.action == "howto":
+            await interaction.response.send_message(
+                embed=build_howto_embed(), ephemeral=True
+            )
+        elif self.action == "board":
+            opened = opened_evidence()
+            filename = "board.png"
+            await interaction.response.send_message(
+                file=discord.File(
+                    make_board_image(opened, interaction.guild.name),
+                    filename=filename,
+                ),
+                ephemeral=True,
+            )
+        elif self.action == "accuse":
+            if not voting_open():
+                await interaction.response.send_message(
+                    f"Обвинение откроется {_fmt_dt(HEARING_DAY, VOTE_HOUR)}.",
+                    ephemeral=True,
+                )
+                return
+            await interaction.response.send_message(
+                "Выбери, кого обвиняешь. Ответ один и не меняется.",
+                view=AccuseView(self.cog, interaction.guild_id),
+                ephemeral=True,
+            )
+
+
+class HubSelect(discord.ui.Select):
+    def __init__(self, cog: "Quest", kind: str):
+        self.cog = cog
+        self.kind = kind
+        options = [
+            discord.SelectOption(
+                label=name,
+                value=key,
+                emoji=emoji,
+                description=ROLE_SHORT[key],
+            )
+            for key, name, emoji in SUSPECTS
+        ]
+        placeholder = (
+            "Открыть досье…" if kind == "dossier" else "Допросить…"
+        )
+        super().__init__(
+            placeholder=placeholder,
+            min_values=1,
+            max_values=1,
+            options=options,
+            custom_id=f"quest_hub:{kind}",
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        if interaction.guild_id is None:
+            await interaction.response.send_message(
+                "Выбор работает только на сервере.", ephemeral=True
+            )
+            return
+        key = self.values[0]
+        if self.kind == "dossier":
+            await interaction.response.send_message(
+                embed=build_dossier_embed(key), ephemeral=True
+            )
+            return
+        async with self.cog._lock:
+            data = _all()
+            cfg = _gcfg(data, interaction.guild_id)
+            _mark_active(cfg, interaction.user.id)
+            text, shown, done = next_line(cfg, interaction.user.id, key)
+            save(QUEST_FILE, data)
+        if text is None:
+            name = SUSPECT_BY_KEY[key][0]
+            await interaction.response.send_message(
+                f"{name} больше ничего не скажет. Пока что.", ephemeral=True
+            )
+            return
+        await interaction.response.send_message(
+            embed=build_interrogation_embed(key, text, shown),
+            ephemeral=True,
+        )
+
+
+class HubView(discord.ui.View):
+    """Одно сообщение вместо запоминания команд. Живёт после перезапуска."""
+
+    def __init__(self, cog: "Quest"):
+        super().__init__(timeout=None)
+        self.add_item(HubButton(cog, "case", "Дело", "🗂️", discord.ButtonStyle.primary))
+        self.add_item(HubButton(cog, "board", "Доска", "🧵", discord.ButtonStyle.secondary))
+        self.add_item(HubButton(cog, "accuse", "Обвинить", "⚖️", discord.ButtonStyle.danger))
+        self.add_item(HubButton(cog, "howto", "Как играть", "❓", discord.ButtonStyle.secondary))
+        self.add_item(HubSelect(cog, "dossier"))
+        self.add_item(HubSelect(cog, "interrogate"))
+
+
 class Quest(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -953,6 +1546,7 @@ class Quest(commands.Cog):
                     self.bot.add_view(AccuseView(self, int(gid)))
                 except Exception:  # noqa: BLE001
                     log.exception("Не смог восстановить кнопки квеста для %s", gid)
+        self.bot.add_view(HubView(self))
 
     async def cog_unload(self):
         self._tick.cancel()
@@ -1023,6 +1617,14 @@ class Quest(commands.Cog):
             embed=build_dossier_embed(suspect.value), ephemeral=True
         )
 
+    @app_commands.command(name="детектив", description="Хаб дела: доска, досье и обвинение 🧵")
+    @app_commands.guild_only()
+    @app_commands.checks.cooldown(1, 30.0, key=lambda i: (i.guild_id, i.user.id))
+    async def hub_cmd(self, interaction: discord.Interaction):
+        await interaction.response.send_message(
+            embed=build_hub_embed(), view=HubView(self)
+        )
+
     @app_commands.command(name="обвинить", description="Назвать того, кто украл подарки ⚖️")
     @app_commands.guild_only()
     @app_commands.describe(suspect="Кого обвиняешь")
@@ -1074,6 +1676,13 @@ class Quest(commands.Cog):
         save(QUEST_FILE, data)
 
         ch = interaction.guild.get_channel(int(cfg.get("channel_id") or 0))
+        if ch is not None and cfg.get("enabled") and not cfg["posted"].get("hub"):
+            try:
+                await ch.send(embed=build_hub_embed(), view=HubView(self))
+                cfg["posted"]["hub"] = True
+                save(QUEST_FILE, data)
+            except discord.HTTPException:
+                log.exception("Не смог опубликовать хаб квеста")
         state = "включён" if cfg.get("enabled") else "выключен"
         embed = discord.Embed(
             title="🕵️ Квест «Кто украл подарки»",
@@ -1125,6 +1734,7 @@ class Quest(commands.Cog):
                     continue
                 await self._publish_evidence(data, guild, cfg, channel, now)
                 await self._publish_scenes(data, guild, cfg, channel, now)
+                await self._publish_daily(data, guild, cfg, channel, now)
                 await self._maybe_secret(data, guild, cfg, channel, now)
                 await self._publish_hearing(data, guild, cfg, channel, now)
                 await self._open_vote(data, guild, cfg, channel, now)
@@ -1180,6 +1790,38 @@ class Quest(commands.Cog):
                 continue
             posted.append(day)
             save(QUEST_FILE, data)
+
+    async def _publish_daily(self, data, guild, cfg, channel, now):
+        """Вопрос дня в 19:30 и разбор вчерашнего перед новым."""
+        posted = cfg["posted"].setdefault("daily", [])
+        recapped = cfg["posted"].setdefault("daily_recap", [])
+        fresh = [day for day in daily_due(now) if day not in posted]
+        if not fresh:
+            return
+        fresh.sort()
+        if len(fresh) > 1:
+            # Старые вопросы задним числом не догоняем — иначе канал завалит.
+            posted.extend(fresh[:-1])
+            save(QUEST_FILE, data)
+        target = fresh[-1]
+
+        previous = target - 1
+        if previous in posted and previous not in recapped:
+            try:
+                await channel.send(embed=build_daily_recap_embed(previous))
+            except discord.HTTPException:
+                log.exception("Не смог опубликовать разбор вопроса %s", previous)
+            else:
+                recapped.append(previous)
+                save(QUEST_FILE, data)
+
+        try:
+            await channel.send(poll=build_daily_poll(target))
+        except discord.HTTPException:
+            log.exception("Не смог опубликовать вопрос дня %s", target)
+            return
+        posted.append(target)
+        save(QUEST_FILE, data)
 
     async def _maybe_secret(self, data, guild, cfg, channel, now):
         """За час до заседания один активный участник получает тайную записку."""
