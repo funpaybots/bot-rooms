@@ -97,10 +97,19 @@ async def main():
             log.info("Cog winter загружен")
         except Exception as e:
             log.error("ОШИБКА загрузки cog winter: %s", e)
-        # Детектив «Кто украл подарки» сброшен 06.12.2026: сюжет переписывается
-        # с нуля. Код и тексты остаются в репе как архив; включать только после
-        # готовности новой версии: ENABLE_DETECTIVE=1 в переменных окружения.
-        if os.environ.get("ENABLE_DETECTIVE") == "1":
+        # Детектив v2 «Дед Мороз пропал». Сюжет лежит в зашифрованном
+        # assets/dedmoroz_story.dat, ключ — в DEDMOROZ_KEY. Если сюжета нет,
+        # ког не загрузится, а бот продолжит работать без него.
+        try:
+            await bot.load_extension("cogs.dedmoroz")
+            log.info("Cog dedmoroz загружен")
+        except Exception as e:
+            log.error("ОШИБКА загрузки cog dedmoroz: %s", e)
+        # Старый детектив «Кто украл подарки» — архив, выключен по умолчанию.
+        # Включать только для сравнения: ENABLE_LEGACY_DETECTIVE=1 в окружении.
+        # Отдельная переменная, чтобы старый ENABLE_DETECTIVE не столкнул
+        # команды архива с командами нового дела.
+        if os.environ.get("ENABLE_LEGACY_DETECTIVE") == "1":
             try:
                 await bot.load_extension("cogs.teaser")
                 log.info("Cog teaser загружен")
