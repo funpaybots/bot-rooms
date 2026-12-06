@@ -146,7 +146,7 @@ def build_snow_embed(
         description=random.choice(lines).format(a=a, b=b),
         color=SNOW_COLOR,
     )
-    embed.set_footer(text=f"❄️ Roet Deluxe · сборка {BUILD}")
+    embed.set_footer(text=f"❄️ Night Cat · сборка {BUILD}")
     return embed
 
 

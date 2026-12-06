@@ -24,7 +24,7 @@ SETTINGS_FILE = "settings.json"
 MARRIAGES_FILE = "marriages.json"
 PROPOSALS_FILE = "proposals.json"
 
-# ID канала-триггера и категории на сервере Roet (можно переопределить через /setup_rooms)
+# ID канала-триггера и категории на сервере Night Cat (можно переопределить через /setup_rooms)
 DEFAULT_TRIGGER_CH = 1573423260513607771   # ➕ · Создать уголок
 DEFAULT_CATEGORY   = 1573423253500985344   # 🏠˚ Свой уголок
 DEFAULT_PANEL_CH   = 1573423257724395575   # 🔑--мой-уголок
@@ -35,7 +35,7 @@ HEART_COLOR = 0xFF9AD5
 # Метка сборки живёт в version.py — видна в футере /setup_couples.
 # Если в ответе её нет — на хосте крутится старый код, рестарт не прошёл.
 
-# Роли пола сервера Roet — брак только ♂ + ♀
+# Роли пола сервера Night Cat — брак только ♂ + ♀
 MALE_ROLE_ID = 1573422846485594193
 FEMALE_ROLE_ID = 1573422843574886453
 

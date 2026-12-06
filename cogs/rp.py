@@ -37,7 +37,7 @@ GIFT_COLOR = 0xF0B46A
 PLAY_COLOR = 0xFFB86B
 
 NEKOS_API = "https://nekos.best/api/v2/{endpoint}"
-USER_AGENT = "RoetDeluxe/1.0 (+https://github.com/funpaybots/bot-rooms)"
+USER_AGENT = "NightCat/1.0 (+https://github.com/funpaybots/bot-rooms)"
 
 # Чистим за собой: РП-сообщения удаляются через 5 минут, чтобы не копился спам.
 DELETE_AFTER = 300
@@ -369,7 +369,7 @@ def build_embed(
     if spouse:
         lines = PLAYFUL_SPOUSE_LINES if action in PLAYFUL else SPOUSE_LINES
         embed.description += "\n\n" + random.choice(lines).format(a=a, b=b)
-    embed.set_footer(text="❤️ Roet Deluxe")
+    embed.set_footer(text="❤️ Night Cat")
     return embed, filename
 
 
@@ -394,7 +394,7 @@ def build_treat_embed(
     )
     if spouse:
         embed.description += "\n\n" + random.choice(SPOUSE_LINES).format(a=a, b=b)
-    embed.set_footer(text="❤️ Roet Deluxe")
+    embed.set_footer(text="❤️ Night Cat")
     return embed, f"{data['gif']}.gif", data["endpoint"]
 
 
@@ -414,7 +414,7 @@ def build_mutual_embed(
         description=f"{base_description}\n\n{line}",
         color=HEART_COLOR,
     )
-    embed.set_footer(text="❤️ Roet Deluxe")
+    embed.set_footer(text="❤️ Night Cat")
     return embed
 
 

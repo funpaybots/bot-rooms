@@ -59,7 +59,7 @@ for key in rp.TREAT_ORDER:
 embed, filename = rp.build_embed("обнять", "Маша", "Петя")
 check("embed text", "Маша" in embed.description and "Петя" in embed.description)
 check("no leftover placeholders", "{a}" not in embed.description and "{b}" not in embed.description)
-check("embed footer", "Roet" in (embed.footer.text or ""))
+check("embed footer", "Night Cat" in (embed.footer.text or ""))
 check("ordinary color", embed.color.value != rp.HEART_COLOR)
 
 embed_sp, _ = rp.build_embed("обнять", "Маша", "Петя", spouse=True, target_mention="<@222>")
