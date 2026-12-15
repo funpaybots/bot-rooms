@@ -571,10 +571,9 @@ check("private state saved", 'entry["private"] = hide' in lock_src)
 check("private uses helper", "_set_room_private(vc, guild, info, hide)" in lock_src)
 check("private button defers", "defer(ephemeral=True)" in lock_src)
 check(
-    "rooms survive empty",
-    "Уголок опустел" not in lock_src and "Гнёздышко опустело" not in lock_src,
+    "empty rooms still removed",
+    "Уголок опустел" in lock_src and "Гнёздышко опустело" in lock_src,
 )
-check("empty own room reused", "reuse = vc_old" in lock_src)
 check("channel delete cleans record", "on_guild_channel_delete" in lock_src)
 
 # ── Кик: без мьюта ──────────────────────────────────────────────────────────

@@ -1590,21 +1590,6 @@ class Rooms(commands.Cog):
                 if info.get("kind") != "couple"
                 and guild.get_channel(int(ch_id)) is not None
             ]
-            # Уголок больше не удаляется, когда все вышли: возвращаем человека
-            # в его же пустой канал, чтобы приватность и доступы сохранялись.
-            reuse = None
-            for ch_id, info in mine:
-                vc_old = guild.get_channel(int(ch_id))
-                if vc_old is not None and not getattr(vc_old, "members", []):
-                    reuse = vc_old
-                    break
-            if reuse is not None:
-                try:
-                    await member.move_to(reuse)
-                except discord.HTTPException as e:
-                    log.warning("Не смог вернуть %s в уголок %s: %s", member, reuse.id, e)
-                return
-
             if len(mine) >= limit:
                 existing = guild.get_channel(int(mine[0][0])) if mine else None
                 await self._room_limit_refused(member, guild, cfg, limit, existing)
@@ -1681,8 +1666,38 @@ class Rooms(commands.Cog):
                     except discord.HTTPException:
                         pass
 
-        # Уголки и гнёздышки не удаляем, когда из них вышли: настройки
-        # (приватность, доступ, лимит, замок) живут, пока канал существует.
+        # ── Удаление пустой комнаты ───────────────────────────────
+        if before.channel and before.channel.id != trigger_id:
+            rooms = _rooms(guild.id)
+            info = rooms.get(str(before.channel.id))
+            if info and len(before.channel.members) == 0:
+                # Удалить панель
+                panel_msg_id = info.get("panel_msg_id")
+                panel_ch_id_saved = info.get("panel_ch_id")
+                if panel_msg_id and panel_ch_id_saved:
+                    panel_ch = guild.get_channel(int(panel_ch_id_saved))
+                    if panel_ch:
+                        try:
+                            msg = await panel_ch.fetch_message(int(panel_msg_id))
+                            await msg.delete()
+                        except (discord.HTTPException, discord.NotFound):
+                            pass
+                # Парный текстовый чат живёт вместе с голосовым
+                text_id = info.get("text_channel_id")
+                if text_id:
+                    text_ch = guild.get_channel(int(text_id))
+                    if text_ch is not None:
+                        try:
+                            await text_ch.delete(reason="Гнёздышко опустело")
+                        except discord.HTTPException:
+                            pass
+                # Удалить канал
+                try:
+                    await before.channel.delete(reason="Уголок опустел")
+                except discord.HTTPException:
+                    pass
+                del rooms[str(before.channel.id)]
+                _save_rooms(guild.id, rooms)
 
     @commands.Cog.listener()
     async def on_guild_channel_delete(self, channel):
