@@ -307,6 +307,64 @@ async def _hide_existing_couple_rooms(guild) -> int:
     return fixed
 
 
+# ── Приватность личного уголка («🤫 Для друзей») ───────────────────────────────
+
+async def _set_room_private(vc, guild, info: dict, hide: bool) -> dict:
+    """Скрыть/показать личный уголок от посторонних.
+
+    Discord применяет allow ролей поверх deny у @everyone (категория «Свой
+    уголок» может разрешать ролям видеть канал), поэтому при скрытии гасим
+    view_channel всем ролям и запоминаем, что было, чтобы вернуть при показе.
+    Друзья, зрители, владелец и партнёр сидят на личных overwrite — их не трогаем.
+    """
+    result = {"roles": 0, "errors": 0, "saved": {}}
+    everyone = vc.overwrites_for(guild.default_role)
+    everyone.view_channel = False if hide else None
+    try:
+        await vc.set_permissions(guild.default_role, overwrite=everyone)
+    except (discord.Forbidden, discord.HTTPException):
+        result["errors"] += 1
+        return result
+
+    if hide:
+        saved = {}
+        for role in _roles_to_hide(guild):
+            overwrite = vc.overwrites_for(role)
+            if overwrite.view_channel is False:
+                continue
+            saved[str(role.id)] = overwrite.view_channel  # True или None (наследовал allow)
+            overwrite.view_channel = False
+            try:
+                await vc.set_permissions(role, overwrite=overwrite)
+            except (discord.Forbidden, discord.HTTPException):
+                saved.pop(str(role.id), None)
+                result["errors"] += 1
+                continue
+            result["roles"] += 1
+        result["saved"] = saved
+        return result
+
+    for raw, previous in (info.get("private_saved") or {}).items():
+        try:
+            role = guild.get_role(int(raw))
+        except (TypeError, ValueError):
+            role = None
+        if role is None:
+            continue
+        overwrite = vc.overwrites_for(role)
+        if overwrite.view_channel is not False:
+            continue
+        overwrite.view_channel = previous
+        try:
+            await vc.set_permissions(
+                role, overwrite=None if overwrite.is_empty() else overwrite
+            )
+            result["roles"] += 1
+        except (discord.Forbidden, discord.HTTPException):
+            result["errors"] += 1
+    return result
+
+
 # ── Закрытие комнаты: роли не должны перебивать запрет ────────────────────────
 
 def _is_role(target) -> bool:
@@ -970,12 +1028,36 @@ class RoomPanel(discord.ui.View):
         vc = self._voice_ch(interaction, cid)
         if not vc or not self._check_owner(interaction, vc):
             await interaction.response.send_message("Нет прав.", ephemeral=True); return
-        ow = vc.overwrites_for(vc.guild.default_role)
+        # Ролей на сервере много — отвечаем сразу, иначе 3 секунды Discord
+        await interaction.response.defer(ephemeral=True)
+        guild = vc.guild
+        ow = vc.overwrites_for(guild.default_role)
         currently_hidden = ow.view_channel is False
-        ow.view_channel = None if currently_hidden else False
-        await vc.set_permissions(vc.guild.default_role, overwrite=ow)
+        rooms = _rooms(guild.id)
+        info = rooms.get(str(vc.id)) or {}
+        hide = not currently_hidden
+        try:
+            result = await _set_room_private(vc, guild, info, hide)
+        except Exception:
+            log.exception("Не смог переключить приватность в канале %s", vc.id)
+            await interaction.followup.send("Не смог — глянь лог бота.", ephemeral=True)
+            return
+        entry = rooms.get(str(vc.id))
+        if entry is not None:
+            entry["private"] = hide
+            if hide:
+                if result["saved"]:
+                    entry["private_saved"] = result["saved"]
+                else:
+                    entry.pop("private_saved", None)
+            else:
+                entry.pop("private_saved", None)
+            _save_rooms(guild.id, rooms)
         state = "виден всем 👀" if currently_hidden else "скрыт от остальных 🤫"
-        await interaction.response.send_message(f"Канал {state}.", ephemeral=True)
+        tail = ""
+        if hide and result["errors"]:
+            tail = f" Не смог закрыть ролей: {result['errors']} (роль выше бота?)."
+        await interaction.followup.send(f"Канал {state}.{tail}", ephemeral=True)
 
     # 6. Сменить активити
     @discord.ui.button(label="🎮 Активити", style=discord.ButtonStyle.secondary, custom_id="room_activity_0", row=2)
@@ -1508,6 +1590,21 @@ class Rooms(commands.Cog):
                 if info.get("kind") != "couple"
                 and guild.get_channel(int(ch_id)) is not None
             ]
+            # Уголок больше не удаляется, когда все вышли: возвращаем человека
+            # в его же пустой канал, чтобы приватность и доступы сохранялись.
+            reuse = None
+            for ch_id, info in mine:
+                vc_old = guild.get_channel(int(ch_id))
+                if vc_old is not None and not getattr(vc_old, "members", []):
+                    reuse = vc_old
+                    break
+            if reuse is not None:
+                try:
+                    await member.move_to(reuse)
+                except discord.HTTPException as e:
+                    log.warning("Не смог вернуть %s в уголок %s: %s", member, reuse.id, e)
+                return
+
             if len(mine) >= limit:
                 existing = guild.get_channel(int(mine[0][0])) if mine else None
                 await self._room_limit_refused(member, guild, cfg, limit, existing)
@@ -1532,13 +1629,15 @@ class Rooms(commands.Cog):
                 )
                 # Категория может запрещать Speak — в комнате гости должны говорить.
                 await _allow_speak(vc, guild, f"Уголок {member}: гости должны говорить")
-            except discord.HTTPException:
+            except discord.HTTPException as e:
+                log.warning("Не смог создать уголок для %s: %s", member, e)
                 return
 
             # Переместить участника
             try:
                 await member.move_to(vc)
-            except discord.HTTPException:
+            except discord.HTTPException as e:
+                log.warning("Не смог перенести %s в уголок: %s", member, e)
                 await vc.delete()
                 return
 
@@ -1582,38 +1681,28 @@ class Rooms(commands.Cog):
                     except discord.HTTPException:
                         pass
 
-        # ── Удаление пустой комнаты ───────────────────────────────
-        if before.channel and before.channel.id != trigger_id:
-            rooms = _rooms(guild.id)
-            info = rooms.get(str(before.channel.id))
-            if info and len(before.channel.members) == 0:
-                # Удалить панель
-                panel_msg_id = info.get("panel_msg_id")
-                panel_ch_id_saved = info.get("panel_ch_id")
-                if panel_msg_id and panel_ch_id_saved:
-                    panel_ch = guild.get_channel(int(panel_ch_id_saved))
-                    if panel_ch:
-                        try:
-                            msg = await panel_ch.fetch_message(int(panel_msg_id))
-                            await msg.delete()
-                        except (discord.HTTPException, discord.NotFound):
-                            pass
-                # Парный текстовый чат живёт вместе с голосовым
-                text_id = info.get("text_channel_id")
-                if text_id:
-                    text_ch = guild.get_channel(int(text_id))
-                    if text_ch is not None:
-                        try:
-                            await text_ch.delete(reason="Гнёздышко опустело")
-                        except discord.HTTPException:
-                            pass
-                # Удалить канал
+        # Уголки и гнёздышки не удаляем, когда из них вышли: настройки
+        # (приватность, доступ, лимит, замок) живут, пока канал существует.
+
+    @commands.Cog.listener()
+    async def on_guild_channel_delete(self, channel):
+        """Канал удалили руками — убираем запись и парный текстовый чат."""
+        guild = getattr(channel, "guild", None)
+        if guild is None:
+            return
+        rooms = _rooms(guild.id)
+        info = rooms.pop(str(channel.id), None)
+        if info is None:
+            return
+        text_id = info.get("text_channel_id")
+        if text_id:
+            text_ch = guild.get_channel(int(text_id))
+            if text_ch is not None:
                 try:
-                    await before.channel.delete(reason="Уголок опустел")
+                    await text_ch.delete(reason="Парная комната удалена")
                 except discord.HTTPException:
                     pass
-                del rooms[str(before.channel.id)]
-                _save_rooms(guild.id, rooms)
+        _save_rooms(guild.id, rooms)
 
     async def _room_limit_refused(self, member, guild, cfg, limit: int, existing=None):
         """У человека уже есть уголки — новый не создаём, по возможности возвращаем в свой."""

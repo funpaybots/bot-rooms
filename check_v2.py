@@ -297,6 +297,7 @@ trigger = FakeVC(603, 1, listener_guild)
 category = FakeVC(603, 2, listener_guild)
 panel_ch = FakeVC(603, 3, listener_guild)
 existing_room = FakeVC(603, 800, listener_guild)
+existing_room.members = [FakeMember(7, "guest")]  # в уголке гости — не «пустой возврат»
 for ch in (trigger, category, panel_ch, existing_room):
     listener_guild.channels[ch.id] = ch
 
@@ -414,6 +415,7 @@ class LockRole:
         self.id = rid
         self.permissions = SimpleNamespace()
         self.is_default = lambda: default
+        self.managed = False
 
 
 class LockMember:
@@ -517,6 +519,63 @@ check(
 )
 check("lock state persisted", 'entry["locked"] = not currently_locked' in lock_src)
 check("lock saved for unlock", 'entry["lock_saved"] = result["saved"]' in lock_src)
+
+# ── Приватность «🤫 Для друзей»: скрыть от ролей, запомнить, вернуть ─────────
+
+pgu = LockGuild()
+peveryone = pgu.default_role
+prole = LockRole(5)
+pgu.roles = [prole]
+pgu.get_role = lambda rid: prole if rid == 5 else None
+powner = LockMember(1)
+pviewer = LockMember(2)
+pvc = LockVC(pgu)
+pvc.overwrites = {
+    peveryone: discord.PermissionOverwrite(view_channel=None, speak=True),
+    prole: discord.PermissionOverwrite(view_channel=True),
+    powner: discord.PermissionOverwrite(view_channel=True, connect=True),
+    pviewer: discord.PermissionOverwrite(view_channel=True, connect=False),
+}
+pinfo = {"owner_id": 1, "viewers": [2], "private": False}
+pres = asyncio.run(rc._set_room_private(pvc, pgu, pinfo, True))
+check("private hides everyone", pvc.overwrites[peveryone].view_channel is False)
+check("private hides role allow", pvc.overwrites[prole].view_channel is False)
+check("private keeps owner", pvc.overwrites[powner].view_channel is True)
+check("private keeps viewer", pvc.overwrites[pviewer].view_channel is True)
+check("private remembers role allow", pres["saved"] == {"5": True}, str(pres["saved"]))
+check("private keeps speak flag", pvc.overwrites[peveryone].speak is True)
+
+pinfo["private"] = True
+pinfo["private_saved"] = pres["saved"]
+pres2 = asyncio.run(rc._set_room_private(pvc, pgu, pinfo, False))
+check("unhide shows everyone", pvc.overwrites[peveryone].view_channel is None)
+check("unhide restores role allow", pvc.overwrites[prole].view_channel is True)
+check("unhide keeps owner", pvc.overwrites[powner].view_channel is True)
+check("unhide reports roles", pres2["roles"] == 1, str(pres2))
+
+# Role that inherited allow (no overwrite) — after hide overwrite is False,
+# after unhide it is removed entirely.
+pgu2 = LockGuild()
+inherited = LockRole(6)
+pgu2.roles = [inherited]
+pgu2.get_role = lambda rid: inherited if rid == 6 else None
+pvc2 = LockVC(pgu2)
+pvc2.overwrites = {pgu2.default_role: discord.PermissionOverwrite()}
+pres3 = asyncio.run(rc._set_room_private(pvc2, pgu2, {"owner_id": 1}, True))
+check("inherited role hidden", pvc2.overwrites[inherited].view_channel is False)
+check("inherited role saved none", pres3["saved"] == {"6": None}, str(pres3["saved"]))
+asyncio.run(rc._set_room_private(pvc2, pgu2, {"private_saved": pres3["saved"]}, False))
+check("inherited role restored", pvc2.overwrites.get(inherited) is None)
+
+check("private state saved", 'entry["private"] = hide' in lock_src)
+check("private uses helper", "_set_room_private(vc, guild, info, hide)" in lock_src)
+check("private button defers", "defer(ephemeral=True)" in lock_src)
+check(
+    "rooms survive empty",
+    "Уголок опустел" not in lock_src and "Гнёздышко опустело" not in lock_src,
+)
+check("empty own room reused", "reuse = vc_old" in lock_src)
+check("channel delete cleans record", "on_guild_channel_delete" in lock_src)
 
 # ── Кик: без мьюта ──────────────────────────────────────────────────────────
 
