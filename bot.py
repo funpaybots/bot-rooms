@@ -120,6 +120,12 @@ async def main():
                 log.info("Cog quest загружен")
             except Exception as e:
                 log.error("ОШИБКА загрузки cog quest: %s", e)
+        # Сторож: бот на паузе, если хозяина (dev) нет на сервере.
+        try:
+            await bot.load_extension("guard")
+            log.info("Сторож загружен")
+        except Exception as e:
+            log.error("ОШИБКА загрузки сторожа: %s", e)
         await bot.start(_load_token())
 
 
